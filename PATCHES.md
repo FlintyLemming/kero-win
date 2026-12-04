@@ -41,7 +41,8 @@
 | P007 | 已应用 | 2026-11-15 | `7cccddc` | Windows UI 与交互 | 最大化或全屏时将主窗口与设置窗口关闭按钮热区延伸至最右上角盲点 |
 | P008 | 已应用 | 2026-11-15 | `7cccddc` | UI 与会话创建 | Workspace 顶部标签栏右键 `+` 支持选择 Shell 新建标签页，且不应用默认文件夹与默认命令 |
 | P009 | 已应用 | 2026-11-15 | `bf7369e` | 快捷键与设置 | 在快捷键设置、配置文件、Edit 菜单与终端中新增可自定义/解绑的复制（`edit.copy`）与粘贴（`edit.paste`）快捷键（含 `Insert` 键录制） |
-| P010 | 已应用 | 2026-11-15 | 待提交 | Windows 测试与发布 | 修复 `windows-latest` Runner 下 `TestSaveKeepsASymlinkedConfig` 与 `TestConsoleInheritCursor/system` 兼容性，并补充 `CHANGELOG.md` 发版说明 |
+| P010 | 已应用 | 2026-11-15 | `d500561`、`bb30f45` | Windows 测试与发布 | 修复 `windows-latest` Runner 下 `TestSaveKeepsASymlinkedConfig` 与 `TestConsoleInheritCursor/system` 兼容性，并补充 `CHANGELOG.md` 发版说明 |
+| P011 | 已应用 | 2026-12-04 | 待提交 | 会话恢复 | `kerod` 重启恢复会话时，跟随工作区默认命令的会话重新执行工作区当前的默认命令 |
 
 ---
 
@@ -223,6 +224,27 @@
   3. `CHANGELOG.md`：在顶部增加 `## 2.1.35-patch.2026111521` 章节以通过 `mygo build -upload` 校验。
 - **同步上游时的冲突处理原则**：
   - 合并 `internal/settings/config_test.go` 与 `internal/daemon/pty_windows_test.go` 时保留上述 Windows 兼容断言/跳过条件；`CHANGELOG.md` 顶部保留当前发行版本章节。
+
+### P011：恢复会话时重新执行工作区默认命令
+
+- **日期**：2026-12-04
+- **目的**：上游在 `kerod` 重启（开机、更新后重启后台服务等）恢复会话时只启动 Shell、不重跑任何命令。对设置了默认命令的工作区，这意味着每次重启后都要手动重新输入命令；改为恢复时自动重新执行工作区的默认命令。
+- **改动清单**：
+  1. **记录窗格是否跟随默认命令（`internal/daemon/session.go`、`internal/daemon/sessions.go`）**：
+     - `pane` 新增 `projectCmd bool`；
+     - `Daemon.create` 中未带 `NoDefaults`、未指定命令且非浏览器窗格的新会话标记 `takesCmd`（无论工作区当时是否已设置默认命令），并写入首个窗格的 `projectCmd`。分屏（`Daemon.split`）、`NoDefaults` 会话、自带命令的会话与浏览器窗格不标记。
+  2. **持久化与恢复（`internal/daemon/store.go`）**：
+     - `savedPane` 新增 `ProjectCommand bool`（`json:"projectCommand,omitempty"`），`saveState` 写入 `p.projectCmd`；
+     - `restore` 按会话所属工作区查出当前 `Command` 传给 `restorePane(sid, sp, when, projectCmd)`；
+     - 新增 `restoreCommand(sp, projectCmd)`：`sp.ProjectCommand` 为真（或旧状态无此字段但 `sp.Command` 恰为 `[]string{projectCmd}`）时视为跟随默认命令，工作区有默认命令则返回 `[]string{projectCmd}`；
+     - `restorePane` 以该命令调用 `p.start(command, nil)`（与新建会话相同，命令结束后回到 Shell），同时将 `info.Command` 更新为本次执行的命令，并保留 `projectCmd` 供下次恢复使用；不跟随默认命令的窗格保持上游行为（只启动 Shell，`info.Command` 保留原值）。
+  3. **测试（`internal/daemon/restore_command_test.go`，独立新增文件）**：
+     - `TestRestoreCommand` 覆盖跟随/修改后/后设/清空/旧状态匹配/不匹配等判定；
+     - `TestRestoreRunsProjectCommand` 用真实 Shell（Windows 下 `cmd`、Unix 下 `sh`）端到端验证：标记写入 `state.json`、修改默认命令后重启恢复执行的是新命令、分屏 / `NoDefaults` / 自带命令 / 浏览器窗格不执行，且再次保存后标记与命令保持。
+- **同步上游时的冲突处理原则**：
+  - `internal/daemon/restore_command_test.go` 为独立新增文件；
+  - 合并 `internal/daemon/store.go` 时保留 `savedPane.ProjectCommand`、`saveState` 中的写入、`restore` 中按工作区查找默认命令、`restorePane` 的 `projectCmd` 参数与 `restoreCommand`；若上游调整 `restorePane` 的启动方式（如重新支持恢复程序），需确保默认命令仍会传给 `p.start`；
+  - 合并 `internal/daemon/sessions.go` 与 `internal/daemon/session.go` 时保留 `takesCmd` 判定与 `pane.projectCmd` 字段。
 
 ---
 

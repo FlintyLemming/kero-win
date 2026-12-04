@@ -16,7 +16,7 @@
 
 - **状态检测精简**：移除 `internal/detect`、`agents.toml` 与 OSC `9;4` 进度识别；窗格状态仅通过终端标题 Spinner 或 `kero report`（OSC `7501`）主动上报判定。
 - **CLI 与插件清理**：移除 `kero skill`、`kero hook` 命令以及 Pi / OMP / OpenCode 相关集成插件和文档。
-- **对话历史与恢复清理**：移除 Agent 对话持久化、`kero history`、`kero resume`、侧边栏 `Ended` / `Archived` 列表，恢复会话时直接重新启动 Shell。
+- **对话历史与恢复清理**：移除 Agent 对话持久化、`kero history`、`kero resume`、侧边栏 `Ended` / `Archived` 列表，恢复会话时直接重新启动 Shell（工作区设置了默认命令时例外，见第 11 节）。
 - **变更对比精简**：移除 Changes 面板中的 Agent Turn 快照、`Last Turn` 基准、`Revert`/`Keep` 操作及 `kero diff --turn`。
 - **界面与文案调整**：设置页将 `Agents` 调整为 `Command Line`，移除 `Resume agents` 与 `Session history` 等开关，移除 Agent 品牌图标、配色与多语言文案。
 
@@ -84,6 +84,12 @@
 - **全场景协同生效**：
   - **终端窗格与 Quick Terminal**：自定义复制/粘贴快捷键会同步写入 `terminal.Options.Keybinds`（`termKeybinds`）覆盖默认主快捷键并即时刷新菜单与终端上下文菜单显示，同时在 Windows 上保留仅选中文本时才复制、未选中时仍发送 SIGINT 的 `Ctrl+C` 降级行为；
   - **菜单栏、文本输入框与浏览器窗格**：Edit 菜单的 `RoleCopy` / `RolePaste` 自动跟随所配快捷键（解绑时不回落回系统默认键位，也不拦截正在录制中的快捷键输入）。
+
+### 11. 恢复会话时重新执行工作区默认命令
+
+- **重启后自动重跑默认命令**：`kerod` 重启（如开机后，或更新后重启后台服务）恢复会话时（**设置 → 重启后恢复会话** / `restore-sessions = true`），按默认方式新建的会话会在显示历史与 `── restored · session ended … ──` 分隔线后，自动执行所属工作区**当前**的默认命令，无需再手动输入；修改过默认命令的，执行修改后的命令；默认命令已清空的，只启动 Shell。
+- **哪些会话会重跑**：按默认方式新建的会话（左键 `+`、新建工作区时自动创建的初始会话、`kero new` 未指定命令等）都会跟随工作区默认命令，包括设置默认命令之前就已打开的会话。分屏出来的窗格、通过右键 `+` 选择 Shell 新建的标签页（不应用默认设置）、自带命令（如 `kero new -- 其他命令`）的会话以及浏览器窗格，恢复时仍与之前一样只启动 Shell 或打开原页面。
+- **兼容旧状态**：旧版本 `kerod` 保存的会话没有记录是否跟随默认命令，此时若当初执行的命令与工作区当前默认命令一致，也会重新执行。
 
 ## 版本号与 Tag 规则
 

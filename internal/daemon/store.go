@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"kero/internal/proto"
@@ -38,6 +39,9 @@ type savedPane struct {
 	Dir     string   `json:"dir,omitempty"`
 	Shell   string   `json:"shell,omitempty"`
 	Command []string `json:"command,omitempty"`
+	// ProjectCommand: the pane takes its project's default command
+	// (pane.projectCmd), which a restore runs again.
+	ProjectCommand bool `json:"projectCommand,omitempty"`
 	// URL and Title are a browser pane's page.
 	URL     string `json:"url,omitempty"`
 	Title   string `json:"title,omitempty"`
@@ -75,7 +79,7 @@ func (d *Daemon) saveState() {
 		for _, p := range s.panes {
 			p.mu.Lock()
 			sp := savedPane{ID: p.info.ID, Dir: p.info.Dir, Shell: p.shell, Command: p.info.Command, URL: p.info.URL,
-				Created: p.info.Created, Cols: p.info.Cols, Rows: p.info.Rows}
+				Created: p.info.Created, Cols: p.info.Cols, Rows: p.info.Rows, ProjectCommand: p.projectCmd}
 			if p.info.Browser() {
 				sp.Title = p.info.Title
 			}
@@ -137,8 +141,15 @@ func (d *Daemon) restore() {
 	when := time.UnixMilli(st.Saved).Format("Mon Jan 2 15:04")
 	for _, ss := range st.Sessions {
 		s := &session{id: ss.ID, project: ss.Project, name: ss.Name, created: ss.Created, restored: true, focus: ss.Focus, worktree: ss.Worktree}
+		projectCmd := ""
+		for _, pr := range d.projects {
+			if pr.ID == ss.Project {
+				projectCmd = pr.Command
+				break
+			}
+		}
 		for _, sp := range ss.Panes {
-			if p := d.restorePane(s.id, sp, when); p != nil {
+			if p := d.restorePane(s.id, sp, when, projectCmd); p != nil {
 				s.panes = append(s.panes, p)
 				d.panes[p.info.ID] = p
 			}
@@ -166,9 +177,10 @@ func (d *Daemon) restore() {
 }
 
 // restorePane starts a pane of the last daemon again, under its
-// scrollback, in its directory; a browser pane comes back on its page,
+// scrollback, in its directory, running its project's default command,
+// projectCmd, when it takes it; a browser pane comes back on its page,
 // which the app loads.
-func (d *Daemon) restorePane(sid string, sp savedPane, when string) *pane {
+func (d *Daemon) restorePane(sid string, sp savedPane, when, projectCmd string) *pane {
 	now := time.Now().UnixMilli()
 	if sp.URL != "" {
 		p, _ := newPane(d, sid, proto.Pane{
@@ -177,15 +189,21 @@ func (d *Daemon) restorePane(sid string, sp savedPane, when string) *pane {
 		})
 		return p
 	}
-	p, err := newPane(d, sid, proto.Pane{
+	takes, command := restoreCommand(sp, projectCmd)
+	info := proto.Pane{
 		ID: sp.ID, Dir: sp.Dir, Shell: resolveShell(sp.Shell).name, Command: sp.Command, Status: proto.Idle, Since: now,
 		Created: sp.Created, Cols: sp.Cols, Rows: sp.Rows, Restored: true,
-	})
+	}
+	if command != nil {
+		info.Command = command
+	}
+	p, err := newPane(d, sid, info)
 	if err != nil {
 		d.log.Printf("restoring %s: %v", sp.ID, err)
 		return nil
 	}
 	p.shell = sp.Shell
+	p.projectCmd = takes
 	// What the session showed, down to where its cursor was, with the
 	// new shell under it: what a program drew below the cursor, as a
 	// status bar, goes, rather than show under the new shell's
@@ -194,12 +212,26 @@ func (d *Daemon) restorePane(sid string, sp savedPane, when string) *pane {
 		p.term.Feed(h)
 		p.term.Feed([]byte("\x1b[2m── restored · session ended " + when + " ──\x1b[0m\r\n"))
 	}
-	// The shell alone: what ran in it may not want to run again unasked.
-	if err := p.start(nil, nil); err != nil {
+	// The shell alone, or with the project's default command, which the
+	// user set for its sessions to start with: what else ran in it may
+	// not want to run again unasked.
+	if err := p.start(command, nil); err != nil {
 		d.log.Printf("restoring %s: %v", sp.ID, err)
 		p.term.Close()
 		return nil
 	}
 	p.dirty = true
 	return p
+}
+
+// restoreCommand tells whether a saved pane takes its project's default
+// command, projectCmd, and what it starts with again: that command, when
+// the project has one. A pane saved before kerod told which take it
+// (ProjectCommand) takes it when that is what it ran.
+func restoreCommand(sp savedPane, projectCmd string) (takes bool, command []string) {
+	takes = sp.ProjectCommand || projectCmd != "" && slices.Equal(sp.Command, []string{projectCmd})
+	if takes && projectCmd != "" {
+		command = []string{projectCmd}
+	}
+	return takes, command
 }

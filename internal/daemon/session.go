@@ -27,6 +27,10 @@ type pane struct {
 	d     *Daemon
 	sid   string // the session's it belongs to
 	shell string // per-project shell override; "" uses userShell()
+	// projectCmd tells that the pane takes its project's default command,
+	// as a new session given no command does (Daemon.create), which a
+	// restore runs again (restorePane). Set before the pane is shared.
+	projectCmd bool
 
 	// mu guards the fields below, and orders the output the emulator and
 	// the clients get with clients attaching. The emulator's callbacks

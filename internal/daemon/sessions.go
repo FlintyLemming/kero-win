@@ -222,12 +222,15 @@ func (d *Daemon) create(p proto.CreateParams) (proto.Session, error) {
 		}
 	}
 	d.mu.Unlock()
+	// Given no command, the pane takes the project's default one, now and
+	// as a restore starts it again, even one set later (restorePane).
+	takesCmd := !p.NoDefaults && p.URL == "" && len(p.Command) == 0
 	if !p.NoDefaults {
 		if dir == "" {
 			dir = projectDir
 		}
 		if p.URL == "" {
-			if len(p.Command) == 0 && projectCmd != "" {
+			if takesCmd && projectCmd != "" {
 				p.Command = []string{projectCmd}
 			}
 			if p.Shell == "" && projectShell != "" {
@@ -249,6 +252,7 @@ func (d *Daemon) create(p proto.CreateParams) (proto.Session, error) {
 	if err != nil {
 		return proto.Session{}, err
 	}
+	pn.projectCmd = takesCmd
 	s.panes, s.focus = []*pane{pn}, pn.info.ID
 	d.mu.Lock()
 	i := len(d.sessions)
