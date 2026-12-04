@@ -56,6 +56,7 @@ type settingsState struct {
 	query      string // the sidebar's search, of every page
 	searchRef  ui.Handle
 	revealed   string // the query and page the search last scrolled to
+	revealOnce string // a row to scroll to as the page next builds, as About's version
 	draft      map[string]string
 	envDraft   string
 	shellDraft string
@@ -281,6 +282,8 @@ func (a *App) searchSettings() map[string][]string {
 	searchHits, searchReveal = nil, ""
 	if found == nil {
 		a.ss.revealed = ""
+		// A row asked for (showAbout) comes into view once, as a find does.
+		searchReveal, a.ss.revealOnce = a.ss.revealOnce, ""
 		return nil
 	}
 	if found[a.ss.page] == nil {

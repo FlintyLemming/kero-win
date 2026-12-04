@@ -123,6 +123,9 @@ type App struct {
 	tabMove         tabMove           // the session tab dragged horizontally
 	tabMiddleClose  string            // session id pending middle-click close check
 	revealTab       string            // session id whose tab should scroll into view
+	// newTabMenu is the top tab bar's new-tab menu, open below its chevron;
+	// newTabContext the same menu, opened by a right click on its +.
+	newTabMenu, newTabContext bool
 
 	renameFrames int
 	chrome       chrome // where the sidebar's animation puts things

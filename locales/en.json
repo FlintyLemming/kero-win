@@ -516,6 +516,9 @@
   "setTopTabsDetail": "List only workspaces in the sidebar, and show the active workspace’s sessions as tabs along the top.",
   "tabsCloseOthers": "Close Other Sessions",
   "tabsCloseRight": "Close Sessions to the Right",
+  "tabsNewSessionMenu": "New Session Menu",
+  "tabsCommandPalette": "Command Palette",
+  "tabsAbout": "About",
   "sidebarSessionsCount": "{count, plural, one {# session} other {# sessions}}",
   "@sidebarSessionsCount": {
     "placeholders": {

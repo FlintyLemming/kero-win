@@ -44,7 +44,8 @@
 | P011 | 已应用 | 2026-12-04 | `4930c1d` | 会话恢复 | 恢复会话时（`kerod` 重启，P013 起为 Kero 启动），跟随工作区默认命令的会话重新执行工作区当前的默认命令 |
 | P012 | 已应用 | 2026-12-04 | `43815a0` | 功能精简 | 移除服务端 / 远程主机（`kero-server`、tailnet 监听、远程安装与更新）、内置浏览器与 `kero` CLI，改为纯本地终端（本机 `kerod` 随后由 P013 移除） |
 | P013 | 已应用 | 2026-12-04 | `43815a0` | 功能精简 | 移除 `kerod` 后台守护进程：会话引擎改在应用内运行，退出 Kero 即结束会话、下次启动时恢复；有程序运行时退出前确认；删除后台服务设置与重启入口 |
-| P014 | 已应用 | 2026-12-04 | 待提交 | 功能精简 | 移除会话状态系统（运行中 / 等待你 / 出错 / 完成未查看、标题 Spinner 与 OSC `7501` 判定、状态通知与 Dock 角标、`session.attention`、各处状态图标与对勾），只保留 Shell 退出标记；兼容旧配置并清理残留的 Agent 文档 |
+| P014 | 已应用 | 2026-12-04 | `6149fe9` | 功能精简 | 移除会话状态系统（运行中 / 等待你 / 出错 / 完成未查看、标题 Spinner 与 OSC `7501` 判定、状态通知与 Dock 角标、`session.attention`、各处状态图标与对勾），只保留 Shell 退出标记；兼容旧配置并清理残留的 Agent 文档 |
+| P015 | 已应用 | 2026-12-04 | 待提交 | UI 与会话创建 | 顶部标签栏新建按钮改为 Windows Terminal 式拆分按钮 `+ \| ⌄`：下拉菜单列出带图标与 `Ctrl+Shift+1..9` 的 Shell（默认 Shell 加粗）及设置 / 命令面板 / 关于；右键 `+` 改为同一菜单；新增 `Ctrl+Shift+1..9` 按序新建 Shell 标签页 |
 
 ---
 
@@ -357,6 +358,27 @@
   - 上游在 `osc.go` 中新增的非 `7501` 序列处理可以合入，但保持“只把需要的 OSC 交给 `handleOSC`”的结构；`133;D` 的处理必须保留（P011 依赖）。
   - 上游在 `locales/*.json` 中新增或修改的状态类文案不要合入；合并后重新运行 `go tool mygo generate` 与 `go tool mygo i18n check`，并删除无人引用的文案。
   - 上游若恢复或改写 `docs/status.md`，保持本项的 `docs/*/notifications.md` 结构，只移植与程序通知、退出窗格相关的内容。
+
+### P015：顶部标签栏新建按钮改为 Windows Terminal 式拆分按钮与下拉菜单
+
+- **日期**：2026-12-04
+- **目的**：参照 Windows Terminal 的新建标签页按钮，把顶部标签栏（`top-tabs`）右侧的 `+` 改为 `+ | ⌄` 拆分按钮，并以下拉菜单集中提供按 Shell 新建、设置、命令面板与关于。
+- **改动清单**：
+  1. **拆分按钮与下拉菜单（新增 `newtab.go`）**：
+     - `newTabButton`：`+`（`ButtonBase`，标签仍为 `a.tip(ActionNewSession, "session.new")`，左键行为不变）与 `⌄`（`ui.MenuBase`，状态 `App.newTabMenu`）组成一组，悬停或菜单打开时共用 `rowHover` 底色并显示 1px 分隔线（`splitHalf` 负责各半的悬停 / 按下样式）；菜单面板在 `Popup` 内用 `AttachTo(group, AnchorBottomStart, AnchorTopStart)` 改挂到整个按钮组下方，与 `+` 左对齐；
+     - 右键 `+` 由原生 `ContextMenu`（P008 的 `newTabShellMenu`，已删除）改为 `ui.ContextMenuBase`（状态 `App.newTabContext`），与 `⌄` 共用 `newTabItems`，在点击处显示；
+     - `newTabItems` / `newTabRow`：面板沿用 `menu()` 的底色与阴影（圆角 9、最小宽 280），每项为图标 + 标签 + 右侧快捷键，高亮为浅色底（`menuHighlight`，不用强调色）；Shell 项之后为分隔线与 **设置**（`settings.open`）、**命令面板**（`palette.open`）、**关于**（`showAbout`）；
+     - `newTabShells`：Shell 列表 = `shellOptions()` + 不在其中的 `a.set.Shell`；`shellIndex` 先按 ID / 路径精确匹配，再按程序名（如 `pwsh.exe` → `pwsh`）匹配，用于去重和标记 `+` 会启动的默认 Shell（工作区 `Shell` → 设置 `Shell` → `shell.Login()`），默认项加粗；
+     - `shellIcon`：Kero 自绘的彩色圆角图块 SVG（渐变底 + 白色 `>_` 或 `$`，命令提示符带标题栏，WSL 按发行版名称取色），按颜色与字形缓存；`paletteIcon`（闪电）与 `aboutIcon`（问号）为单色自绘图标。
+  2. **快捷键（`palette.go`、`newtab.go`）**：`shortcuts()` 新增 `Ctrl+Shift+1..9`（`shellKeyMods` + `shellKeys`）调用 `newShellSession(i)`，按菜单顺序以第 i 个 Shell 调用 `newSessionWithShell`（`NoDefaults`），顶部标签页模式取当前工作区（`newTabProject`），侧边栏模式取当前会话所在工作区；菜单项同时设置 `KeyShortcuts` 供辅助技术读取。
+  3. **关于（`settings_view.go`）**：`settingsState` 新增 `revealOnce`；`searchSettings` 在没有搜索词时把它交给 `searchReveal` 一次，`showAbout` 清空搜索词、打开 **设置 → 通用** 并滚动到 **版本** 行。
+  4. **本地化**：`locales/*.json` 新增 `tabsNewSessionMenu`、`tabsCommandPalette`、`tabsAbout`，并重新生成 `locales/catalog_gen.go`。
+  5. **测试（`tabs_test.go`）**：`TestTopTabsNewTabRightClickShellMenu` 改为在窗口内菜单中点选；新增 `TestTopTabsNewTabSplitMenu`（菜单内容与位置、点选与键盘选择、`Ctrl+Shift+N`、命令面板）、`TestNewTabShells`（默认 Shell、去重与自定义 Shell、`shellKindOf`）与 `TestAboutRevealsVersion`。
+- **同步上游时的冲突处理原则**：
+  - `newtab.go` 为独立新增文件；合并 `tabs.go` 的 `topTabsBar` 时保留两处 `a.newTabButton(...)` 调用（取代 `iconButton(c, "new-tab", ...)`）。
+  - 合并 `palette.go` 的 `shortcuts()` 时保留 `shellKeys` 循环；若上游新增占用 `Ctrl+Shift+数字` 的快捷键，需在两者间取舍并同步 README 第 15 节。
+  - 合并 `settings_view.go` 时保留 `revealOnce` 字段及 `searchSettings` 中无搜索词时的一次性滚动；若上游调整 `updatesGroup` 的版本行标签（`SetVersion`），同步 `showAbout`。
+  - 若上游修改 `shellOptions` / `hostShellOptions` 或 `newSessionWithShell` 的参数结构，同步调整 `newTabShells` 与 `newShellSession`。
 
 ---
 

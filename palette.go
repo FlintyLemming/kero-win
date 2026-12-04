@@ -303,6 +303,12 @@ func (a *App) shortcuts(c *ui.Context) {
 		return
 	}
 	keys := []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6, ui.Key7, ui.Key8, ui.Key9}
+	for i, k := range shellKeys {
+		// The new-tab menu's shells, as Windows Terminal's profiles.
+		if c.Shortcut(shellKeyMods, k) {
+			a.newShellSession(i)
+		}
+	}
 	for i, k := range keys {
 		if c.Shortcut(ui.Cmd, k) {
 			if a.set.TopTabs {

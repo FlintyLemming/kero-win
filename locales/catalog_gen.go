@@ -4258,6 +4258,36 @@ func (msgs Messages) TabsCloseRight() string {
 	return Catalog.Format(msgs.locale, "tabsCloseRight", nil)
 }
 
+// TabsNewSessionMenu says "New Session Menu"
+// in the language the app shows.
+func TabsNewSessionMenu() string { return In(i18n.Locale()).TabsNewSessionMenu() }
+
+// TabsNewSessionMenu says "New Session Menu"
+// in the language of msgs.
+func (msgs Messages) TabsNewSessionMenu() string {
+	return Catalog.Format(msgs.locale, "tabsNewSessionMenu", nil)
+}
+
+// TabsCommandPalette says "Command Palette"
+// in the language the app shows.
+func TabsCommandPalette() string { return In(i18n.Locale()).TabsCommandPalette() }
+
+// TabsCommandPalette says "Command Palette"
+// in the language of msgs.
+func (msgs Messages) TabsCommandPalette() string {
+	return Catalog.Format(msgs.locale, "tabsCommandPalette", nil)
+}
+
+// TabsAbout says "About"
+// in the language the app shows.
+func TabsAbout() string { return In(i18n.Locale()).TabsAbout() }
+
+// TabsAbout says "About"
+// in the language of msgs.
+func (msgs Messages) TabsAbout() string {
+	return Catalog.Format(msgs.locale, "tabsAbout", nil)
+}
+
 // SidebarSessionsCount says "{count, plural, one {# session} other {# sessions}}"
 // in the language the app shows.
 func SidebarSessionsCount(count int) string { return In(i18n.Locale()).SidebarSessionsCount(count) }

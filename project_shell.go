@@ -152,29 +152,3 @@ func (a *App) setProjectShell(id, sh string) {
 		}
 	}
 }
-
-// newTabShellMenu attaches a right-click context menu to btn that lets the user
-// launch a new tab with a chosen shell without applying default folder or
-// default command settings.
-func (a *App) newTabShellMenu(btn ui.Element, projectID string) {
-	btn.ContextMenu(func(m *ui.Menu) {
-		ready := a.local().cl != nil
-		opts, _ := a.shellOptions()
-		shown := make(map[string]bool, len(opts))
-		for _, opt := range opts {
-			id := opt.ID
-			shown[id] = true
-			if opt.Path != "" {
-				shown[strings.ToLower(opt.Path)] = true
-			}
-			if m.Item(shellOptionLabel(opt)).ID(id).Disabled(!ready).Chosen() {
-				a.newSessionWithShell(projectID, id)
-			}
-		}
-		if sh := strings.TrimSpace(a.set.Shell); sh != "" && !shown[sh] && !shown[strings.ToLower(sh)] {
-			if m.Item(a.shellLabel(sh)).ID(sh).Disabled(!ready).Chosen() {
-				a.newSessionWithShell(projectID, sh)
-			}
-		}
-	})
-}

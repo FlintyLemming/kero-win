@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"kero/internal/actions"
 	"kero/internal/proto"
 	"kero/locales"
 
@@ -538,13 +541,22 @@ func TestTopTabsNewTabRightClickShellMenu(t *testing.T) {
 	a.set.NewSessionDir = "current"
 	tt.Frame()
 
-	if err := tt.RightClick(newTabLabel); err != nil {
-		t.Fatal(err)
+	// The menu is the new-tab menu, drawn in the window where + is clicked.
+	choose := func(item string) {
+		t.Helper()
+		if err := tt.RightClick(newTabLabel); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if !a.newTabContext {
+			t.Fatal("right-clicking + did not open the new-tab menu")
+		}
+		if err := tt.Click(item); err != nil {
+			t.Fatalf("%v; texts %q", err, tt.Texts())
+		}
+		tt.Frame()
 	}
-	if err := tt.ChooseMenuItem("Ubuntu"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
+	choose("Ubuntu")
 	select {
 	case p := <-created:
 		if p.Project != "p1" || p.After != "s1" || p.Shell != "wsl:Ubuntu" || !p.NoDefaults || p.Dir != "" || len(p.Command) != 0 {
@@ -559,13 +571,7 @@ func TestTopTabsNewTabRightClickShellMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.RightClick(newTabLabel); err != nil {
-		t.Fatal(err)
-	}
-	if err := tt.ChooseMenuItem(locales.ShellCommandPrompt()); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
+	choose(locales.ShellCommandPrompt())
 	select {
 	case p := <-created:
 		if p.Project != "p3" || p.Shell != "cmd" || !p.NoDefaults || p.Dir != "" || len(p.Command) != 0 {
@@ -576,13 +582,7 @@ func TestTopTabsNewTabRightClickShellMenu(t *testing.T) {
 	}
 
 	// Custom configured shell (not in host shells list) is also selectable.
-	if err := tt.RightClick(newTabLabel); err != nil {
-		t.Fatal(err)
-	}
-	if err := tt.ChooseMenuItem("fish"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
+	choose("fish")
 	select {
 	case p := <-created:
 		if p.Project != "p3" || p.Shell != "/custom/fish" || !p.NoDefaults || p.Dir != "" {
@@ -590,5 +590,215 @@ func TestTopTabsNewTabRightClickShellMenu(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("right-click custom shell did not call create")
+	}
+}
+
+// The new-tab button is a split button: its chevron opens a menu of the
+// shells, each with its Ctrl+Shift+number, then Settings, the command
+// palette and About; a shell chosen there, or by its keys, starts as the
+// right-click menu's do, without the defaults.
+func TestTopTabsNewTabSplitMenu(t *testing.T) {
+	a := topTabsTestApp(t)
+	a.st.Projects[0].Command = "npm run dev"
+	a.local().shellsLoaded = true
+	a.local().shells = []proto.ShellOption{
+		{ID: "pwsh", Name: "PowerShell", Kind: "pwsh"},
+		{ID: "cmd", Name: "Command Prompt", Kind: "cmd"},
+		{ID: "wsl:Ubuntu", Name: "Ubuntu", Kind: "wsl"},
+	}
+	created := make(chan proto.CreateParams, 4)
+	cl, stop := projectClient(t, func(method string, raw json.RawMessage) (any, error) {
+		if method == "create" {
+			var p proto.CreateParams
+			_ = json.Unmarshal(raw, &p)
+			created <- p
+			return proto.Session{ID: "s-new-" + p.Shell, Project: p.Project, Name: p.Shell}, nil
+		}
+		return nil, nil
+	})
+	a.local().conn = connReady
+	a.local().cl = cl
+	defer stop()
+	want := func(what, shell string) {
+		t.Helper()
+		select {
+		case p := <-created:
+			if p.Project != "p1" || p.Shell != shell || !p.NoDefaults || len(p.Command) != 0 {
+				t.Fatalf("%s created %+v, want Project=p1 Shell=%s NoDefaults=true and no command", what, p, shell)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("%s did not create a session", what)
+		}
+	}
+
+	tt := ui.NewTester(a.view, 1100, 640)
+	tt.Frame()
+	if tt.HasText("Ubuntu") {
+		t.Fatal("the new-tab menu shows before the chevron is clicked")
+	}
+	if err := tt.Click(locales.TabsNewSessionMenu()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.newTabMenu {
+		t.Fatal("clicking the chevron did not open the new-tab menu")
+	}
+	shot(t, tt, "new-tab-menu")
+	settings := strings.TrimSuffix(actionTitle("settings.open"), "…")
+	for _, s := range []string{"PowerShell", locales.ShellCommandPrompt(), "Ubuntu", settings, locales.TabsCommandPalette(), locales.TabsAbout(),
+		shellKeysText(0), shellKeysText(2), a.keys("settings.open"), a.keys("palette.open")} {
+		if !tt.HasText(s) {
+			t.Errorf("the new-tab menu has no %q; texts %q", s, tt.Texts())
+		}
+	}
+	plus, _ := tt.Find(a.tip(locales.ActionNewSession(), "session.new"))
+	ubuntu, _ := tt.Find("Ubuntu")
+	if ubuntu.Y < plus.Y+plus.H || ubuntu.X < plus.X {
+		t.Errorf("the menu is not below the button: Ubuntu at %+v, + at %+v", ubuntu, plus)
+	}
+	if err := tt.Click("Ubuntu"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	want("choosing Ubuntu", "wsl:Ubuntu")
+	if a.newTabMenu || tt.HasText(locales.TabsCommandPalette()) {
+		t.Fatal("the new-tab menu stayed open after choosing a shell")
+	}
+
+	// The keys move through it, and Enter chooses.
+	a.selectSession("s1")
+	if err := tt.Click(locales.TabsNewSessionMenu()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Frame()
+	want("Down, Down, Enter", "cmd")
+
+	// Ctrl+Shift+number starts the shell of that place.
+	a.selectSession("s1")
+	tt.Frame()
+	tt.Key(shellKeyMods, ui.Key1)
+	tt.Frame()
+	want("Ctrl+Shift+1", "pwsh")
+	tt.Key(shellKeyMods, ui.Key9) // past the shells: nothing
+	tt.Frame()
+	select {
+	case p := <-created:
+		t.Fatalf("Ctrl+Shift+9 with three shells created %+v", p)
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	// The command palette, from the menu.
+	if err := tt.Click(locales.TabsNewSessionMenu()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click(locales.TabsCommandPalette()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.pal.open {
+		t.Fatal("Command Palette in the new-tab menu did not open the palette")
+	}
+}
+
+// The new-tab menu's shells: those found, then Settings' own when it is
+// none of them, with the one + starts marked: the workspace's shell, else
+// Settings', else the login shell.
+func TestNewTabShells(t *testing.T) {
+	a := topTabsTestApp(t)
+	a.local().shellsLoaded = true
+	a.local().shells = []proto.ShellOption{
+		{ID: "pwsh", Name: "PowerShell", Path: `C:\Program Files\PowerShell\7\pwsh.exe`, Kind: "pwsh"},
+		{ID: "cmd", Name: "Command Prompt", Path: `C:\Windows\System32\cmd.exe`, Kind: "cmd"},
+		{ID: "wsl:Ubuntu", Name: "Ubuntu", Kind: "wsl"},
+	}
+	defaults := func(project string) []string {
+		var ids []string
+		for _, sh := range a.newTabShells(project) {
+			if sh.def {
+				ids = append(ids, sh.id)
+			}
+		}
+		return ids
+	}
+	ids := func(project string) []string {
+		var ids []string
+		for _, sh := range a.newTabShells(project) {
+			ids = append(ids, sh.id)
+		}
+		return ids
+	}
+
+	a.set.Shell = "wsl:Ubuntu"
+	if got := defaults("p1"); !slices.Equal(got, []string{"wsl:Ubuntu"}) {
+		t.Errorf("default with Settings' shell = %q, want wsl:Ubuntu", got)
+	}
+	a.st.Projects[0].Shell = "CMD.EXE"
+	if got := defaults("p1"); !slices.Equal(got, []string{"cmd"}) {
+		t.Errorf("default with the workspace's cmd.exe = %q, want cmd", got)
+	}
+	if got := defaults("p2"); !slices.Equal(got, []string{"wsl:Ubuntu"}) {
+		t.Errorf("default of another workspace = %q, want Settings' wsl:Ubuntu", got)
+	}
+
+	// Settings' shell by a path of one found is that one, not another item.
+	a.set.Shell = `c:\program files\powershell\7\pwsh.exe`
+	if got := ids("p2"); !slices.Equal(got, []string{"pwsh", "cmd", "wsl:Ubuntu"}) {
+		t.Errorf("shells with Settings' pwsh path = %q, want the three found", got)
+	}
+	if got := defaults("p2"); !slices.Equal(got, []string{"pwsh"}) {
+		t.Errorf("default with Settings' pwsh path = %q, want pwsh", got)
+	}
+	// One that is none of them comes last, and is the default.
+	a.set.Shell = "/custom/fish"
+	if got := ids("p2"); !slices.Equal(got, []string{"pwsh", "cmd", "wsl:Ubuntu", "/custom/fish"}) {
+		t.Errorf("shells with a custom shell = %q", got)
+	}
+	if got := defaults("p2"); !slices.Equal(got, []string{"/custom/fish"}) {
+		t.Errorf("default with a custom shell = %q, want /custom/fish", got)
+	}
+
+	if got, want := shellKeysText(0), actions.Glyphs("Ctrl+Shift+1"); got != want {
+		t.Errorf("first shell's keys = %q, want %q", got, want)
+	}
+	if got := shellKeysText(9); got != "" {
+		t.Errorf("tenth shell's keys = %q, want none", got)
+	}
+	for _, c := range []struct{ sh, kind string }{
+		{"pwsh", "pwsh"}, {`C:\Program Files\PowerShell\7\pwsh.exe`, "pwsh"}, {"powershell.exe", "powershell"},
+		{"cmd", "cmd"}, {"wsl:Debian", "wsl"}, {"/usr/bin/fish", ""},
+	} {
+		if got := shellKindOf(c.sh); got != c.kind {
+			t.Errorf("shellKindOf(%q) = %q, want %q", c.sh, got, c.kind)
+		}
+	}
+}
+
+// About opens Settings' General page at the version, which is past the
+// page's first screen.
+func TestAboutRevealsVersion(t *testing.T) {
+	for _, reveal := range []bool{false, true} {
+		a := testApp(t)
+		a.ss.page = "general"
+		if reveal {
+			a.ss.revealOnce = locales.SetVersion()
+		}
+		tt := ui.NewTester(a.settingsView, 820, 620)
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+		r, ok := tt.Find(locales.SetVersion())
+		shown := ok && r.Y >= 0 && r.Y+r.H <= 620
+		if shown != reveal {
+			t.Errorf("reveal %v: the version row at %+v (found %v), shown %v", reveal, r, ok, shown)
+		}
+		if a.ss.revealOnce != "" {
+			t.Errorf("reveal %v: revealOnce stayed %q", reveal, a.ss.revealOnce)
+		}
 	}
 }

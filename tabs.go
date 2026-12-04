@@ -325,15 +325,9 @@ func (a *App) topTabsBar(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 					a.sessionTabItem(c, pal, g, s, i, at)
 				}
 			})
-			btn := iconButton(c, "new-tab", plusIcon, a.tip(locales.ActionNewSession(), "session.new"), pal, func() {
-				a.newProjectSession(g.project.ID)
-			})
-			a.newTabShellMenu(btn, g.project.ID)
+			a.newTabButton(c, pal, g.project.ID, func() { a.newProjectSession(g.project.ID) })
 		} else {
-			btn := iconButton(c, "new-tab", plusIcon, a.tip(locales.ActionNewSession(), "session.new"), pal, func() {
-				a.newSession("")
-			})
-			a.newTabShellMenu(btn, "")
+			a.newTabButton(c, pal, "", func() { a.newSession("") })
 		}
 		ui.Box(c.Key("drag")).Grow(1).MinWidth(12).AlignSelf(ui.Stretch).DragWindow()
 		if a.workSession() != nil {

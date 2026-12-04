@@ -77,6 +77,7 @@
 
 - **右键菜单选择 Shell**：在顶部标签页（`top-tabs`）模式下，右键点击 Workspace 标签栏右侧的 `+` 新建标签页按钮，会弹出本机可用的 Shell 菜单（包含自动发现的 PowerShell / Command Prompt / Bash / WSL / macOS / Linux Shell 等，以及本地自定义 `Shell` 设置项）。
 - **纯净启动，不应用默认文件夹与默认命令**：通过该菜单选择 Shell 新建标签页时，会显式跳过应用级默认目录设置（`NewSessionDir` / `NewSessionPath`）以及 Workspace 级默认文件夹（`Dir`）、默认命令（`Command`）和默认 Shell（`Shell`），直接以所选 Shell 在主目录中启动新会话；左键点击 `+` 仍按原有默认配置创建标签页。
+- **与下拉菜单统一**：自第 15 节起，右键 `+` 弹出的是与 `⌄` 相同的新建标签页下拉菜单（在点击处显示，不再是系统原生菜单），选择 Shell 的行为不变。
 
 ### 10. 快捷键设置支持复制与粘贴（Copy / Paste）
 
@@ -125,7 +126,16 @@
 - **兼容旧配置**：配置文件里的上述已删除键，以及第 1 节遗留的 `resume-agents`、`session-history`，读取时不再报错，并在下次保存设置时清除；`session-name = lead` 读作 `focused`，`keep-computer-awake = working` / `agents` 读作 `off`；绑定到 `session.attention`、`conversation.resume` 的 `keybind` 会被忽略。
 - **文档**：中、英、日文档的“状态与通知”页改为“通知”页，并同步首页、快速开始、会话、窗格、Changes、快捷键与配置页，删除其中残留的 Agent 相关描述（对话恢复与历史、`Last Turn`、`Revert` / `Keep` 等）。
 
-## 版本号与 Tag 规则
+### 15. 顶部标签栏新建按钮改为 Windows Terminal 风格的拆分按钮与下拉菜单
+
+- **拆分按钮 `+ | ⌄`**：顶部标签页（`top-tabs`）模式下，标签栏右侧的新建按钮改为 Windows Terminal 式的拆分按钮：左侧 `+` 与原来一样按默认配置新建会话；悬停或菜单打开时两半共用圆角底色、中间显示分隔线。
+- **下拉菜单**：点击 `⌄` 在按钮下方（与 `+` 左对齐）弹出 Kero 自绘的菜单，样式参照 Windows Terminal：
+  - 先列出本机可用的 Shell（与右键菜单相同：PowerShell、Windows PowerShell、命令提示符、各 WSL 发行版、Git Bash，以及不在其中的自定义 `Shell` 设置项），每项左侧带 Shell 图标、右侧显示快捷键；当前工作区按 `+` 会启动的那个 Shell（工作区默认 Shell → 设置中的 Shell → 系统登录 Shell）以粗体显示。选择后与右键菜单一样以所选 Shell 新建标签页，不应用默认文件夹与默认命令。
+  - 分隔线后为 **设置**（`Ctrl+,`）、**命令面板**（`Ctrl+Shift+P`，即 **前往会话…** 面板）与 **关于**（打开 **设置 → 通用** 并滚动到 **版本** / 检查更新）。
+  - 支持键盘操作：方向键移动、`Enter` 选择、`Esc` 关闭、输入首字母跳转；悬停或键盘选中项显示浅色底。
+- **Shell 图标**：为 Kero 自绘的彩色圆角图块（非各产品官方标志），按类型区分颜色：PowerShell 与命令提示符为 `>_`（命令提示符带窗口标题栏），WSL 发行版、Git Bash 与 macOS / Linux Shell 为 `$`；WSL 发行版按名称（Ubuntu、Debian、Kali、openSUSE、Arch、Fedora、Alpine、Oracle）取不同颜色，其余为青绿色。
+- **`Ctrl+Shift+1` … `Ctrl+Shift+9`**：与 Windows Terminal 一样，按下拉菜单中的顺序以第 1–9 个 Shell 新建标签页（行为同在菜单中选择）；侧边栏模式下同样可用，在当前会话所在工作区新建。这些组合键由窗口优先处理，不再传给终端中的程序。
+
 
 为了在定期同步上游的同时清晰标识每次自用构建，并兼容 `mygo` 与 `.github/workflows/release.yml` 的格式校验，版本与 Tag 统一采用：
 
