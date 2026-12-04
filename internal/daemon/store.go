@@ -11,10 +11,10 @@ import (
 	"kero/internal/settings"
 )
 
-// The daemon keeps its projects and sessions in state.json, and each
-// session's screen and scrollback in sessions/<id>.vt, so that after the
-// daemon itself ends, as when the Mac restarts, the next one starts every
-// session again where it was, with what it showed.
+// The engine keeps its projects and sessions in state.json, and each
+// session's screen and scrollback in sessions/<id>.vt, so that after it
+// ends, as Kero quits, the next run starts every session again where it
+// was, with what it showed.
 
 type savedState struct {
 	Version  int             `json:"version"`
@@ -42,9 +42,8 @@ type savedPane struct {
 	// ProjectCommand: the pane takes its project's default command
 	// (pane.projectCmd), which a restore runs again.
 	ProjectCommand bool `json:"projectCommand,omitempty"`
-	// URL and Title are a browser pane's page.
+	// URL tells a browser pane of an earlier Kero, which is not restored.
 	URL     string `json:"url,omitempty"`
-	Title   string `json:"title,omitempty"`
 	Created int64  `json:"created"`
 	Cols    int    `json:"cols"`
 	Rows    int    `json:"rows"`
@@ -72,18 +71,19 @@ func (d *Daemon) saveLoop() {
 }
 
 func (d *Daemon) saveState() {
+	d.saveMu.Lock()
+	defer d.saveMu.Unlock()
+	if d.closed {
+		return
+	}
 	d.mu.Lock()
 	st := savedState{Version: 2, Projects: d.projects, Saved: time.Now().UnixMilli()}
 	for _, s := range d.sessions {
 		ss := savedSession{ID: s.id, Project: s.project, Name: s.name, Created: s.created, Layout: s.layout, Focus: s.focus, Worktree: s.worktree}
 		for _, p := range s.panes {
 			p.mu.Lock()
-			sp := savedPane{ID: p.info.ID, Dir: p.info.Dir, Shell: p.shell, Command: p.info.Command, URL: p.info.URL,
-				Created: p.info.Created, Cols: p.info.Cols, Rows: p.info.Rows, ProjectCommand: p.projectCmd}
-			if p.info.Browser() {
-				sp.Title = p.info.Title
-			}
-			ss.Panes = append(ss.Panes, sp)
+			ss.Panes = append(ss.Panes, savedPane{ID: p.info.ID, Dir: p.info.Dir, Shell: p.shell, Command: p.info.Command,
+				Created: p.info.Created, Cols: p.info.Cols, Rows: p.info.Rows, ProjectCommand: p.projectCmd})
 			p.mu.Unlock()
 		}
 		st.Sessions = append(st.Sessions, ss)
@@ -99,6 +99,11 @@ func (d *Daemon) saveState() {
 
 // saveHistories writes the panes' histories that changed, or all.
 func (d *Daemon) saveHistories(force bool) {
+	d.saveMu.Lock()
+	defer d.saveMu.Unlock()
+	if d.closed {
+		return
+	}
 	d.mu.Lock()
 	panes := make([]*pane, 0, len(d.panes))
 	for _, p := range d.panes {
@@ -120,7 +125,7 @@ func writeAtomic(path string, data []byte) error {
 	return os.Rename(tmp, path)
 }
 
-// restore starts again the sessions of the last daemon, which ended
+// restore starts again the sessions of the last run, which ended
 // without closing them.
 func (d *Daemon) restore() {
 	data, err := os.ReadFile(d.statePath())
@@ -133,13 +138,19 @@ func (d *Daemon) restore() {
 	}
 	set := settings.Load()
 	if !set.RestoreSessions {
-		// The projects stay; the sessions of the last daemon do not.
+		// The projects stay; the sessions of the last run do not.
 		d.projects = st.Projects
 		return
 	}
 	d.projects = st.Projects
 	when := time.UnixMilli(st.Saved).Format("Mon Jan 2 15:04")
 	for _, ss := range st.Sessions {
+		// An earlier Kero's browser panes are gone, and a session of
+		// them alone with them.
+		ss.Panes = slices.DeleteFunc(ss.Panes, func(sp savedPane) bool { return sp.URL != "" })
+		if len(ss.Panes) == 0 {
+			continue
+		}
 		s := &session{id: ss.ID, project: ss.Project, name: ss.Name, created: ss.Created, restored: true, focus: ss.Focus, worktree: ss.Worktree}
 		projectCmd := ""
 		for _, pr := range d.projects {
@@ -176,19 +187,11 @@ func (d *Daemon) restore() {
 	}
 }
 
-// restorePane starts a pane of the last daemon again, under its
+// restorePane starts a pane of the last run again, under its
 // scrollback, in its directory, running its project's default command,
-// projectCmd, when it takes it; a browser pane comes back on its page,
-// which the app loads.
+// projectCmd, when it takes it.
 func (d *Daemon) restorePane(sid string, sp savedPane, when, projectCmd string) *pane {
 	now := time.Now().UnixMilli()
-	if sp.URL != "" {
-		p, _ := newPane(d, sid, proto.Pane{
-			ID: sp.ID, Dir: sp.Dir, URL: sp.URL, Title: sp.Title, Status: proto.Idle, Since: now,
-			Created: sp.Created, Restored: true,
-		})
-		return p
-	}
 	takes, command := restoreCommand(sp, projectCmd)
 	info := proto.Pane{
 		ID: sp.ID, Dir: sp.Dir, Shell: resolveShell(sp.Shell).name, Command: sp.Command, Status: proto.Idle, Since: now,

@@ -15,40 +15,23 @@ import (
 	"kero/locales"
 )
 
-// run runs one of the app's actions, from a menu, the palette or
-// `kero do`, on the main thread.
-func (a *App) run(id string, args map[string]string) {
-	if !a.fromMay(id, args) {
-		return
-	}
+// run runs one of the app's actions, from a menu or the palette, on the
+// main thread.
+func (a *App) run(id string) {
 	s := a.session(a.selected)
 	switch id {
 	case "settings.open":
 		a.openSettings("")
-	case "cli.install":
-		a.installCLI()
 	case "app.quitAll":
 		a.quitAndEnd()
 	case "session.new":
-		// A directory kero do names is of the host it runs on.
-		switch dir := args["dir"]; {
-		case dir != "":
-			a.newSessionIn(a.actionHost(), dir)
-		case a.from != nil:
-			a.newSessionOn(a.from, args["project"])
-		default:
-			a.newSession(args["project"])
-		}
+		a.newSession("")
 	case "session.newHome":
-		if h := a.actionHost(); h.remote() {
-			a.newSessionIn(h, "~")
-		} else {
-			a.newSessionIn(h, proto.Home())
-		}
+		a.newSessionAt(proto.Home())
 	case "session.newWorktree":
 		a.newWorktreeSession()
 	case "project.new":
-		a.startNewWorkspace(nil)
+		a.startNewWorkspace()
 	case "project.open":
 		a.openProject()
 	case "palette.open":
@@ -88,16 +71,12 @@ func (a *App) run(id string, args map[string]string) {
 		a.findStep(true)
 	case "pane.split.right":
 		if s == nil {
-			a.run("session.new", args)
+			a.run("session.new")
 			return
 		}
 		a.splitPane(s, "", "right")
 	case "pane.split.down":
 		a.splitPane(s, "", "down")
-	case "pane.browser":
-		a.openBrowser(args["url"])
-	case "browser.address":
-		a.focusAddress()
 	case "pane.zoom":
 		a.zoomPane(s, "")
 	case "pane.next":
@@ -153,16 +132,15 @@ func (a *App) item(id string) *mygo.MenuItem {
 				a.setWin.Close()
 				return
 			}
-			a.update(func() { a.run(id, nil) })
+			a.update(func() { a.run(id) })
 		},
 	}
 }
 
 // actionTitles are the actions' titles in the language the app shows;
-// an Action's Title stays English, for `kero actions`.
+// an Action's Title stays English, which the palette searches too.
 var actionTitles = map[string]func() string{
 	"settings.open":       locales.ActionSettings,
-	"cli.install":         locales.ActionInstallCli,
 	"app.quitAll":         locales.ActionQuitAll,
 	"session.new":         locales.ActionNewSession,
 	"session.newHome":     locales.ActionNewSessionHome,
@@ -184,8 +162,6 @@ var actionTitles = map[string]func() string{
 	"find.previous":       locales.ActionFindPrevious,
 	"pane.split.right":    locales.ActionSplitRight,
 	"pane.split.down":     locales.ActionSplitDown,
-	"pane.browser":        locales.ActionNewBrowser,
-	"browser.address":     locales.ActionOpenLocation,
 	"pane.zoom":           locales.ActionZoomPane,
 	"pane.next":           locales.ActionNextPane,
 	"pane.previous":       locales.ActionPreviousPane,
@@ -240,16 +216,16 @@ func (a *App) items(menu string, groups ...[]string) []*mygo.MenuItem {
 }
 
 func (a *App) menu() *mygo.Menu {
-	appMenu := []*mygo.MenuItem{{Role: mygo.RoleAbout}, updater.MenuItem(), mygo.Separator(), a.item("settings.open"), a.item("cli.install"),
+	appMenu := []*mygo.MenuItem{{Role: mygo.RoleAbout}, updater.MenuItem(), mygo.Separator(), a.item("settings.open"),
 		mygo.Separator(), {Role: mygo.RoleHide}, {Role: mygo.RoleHideOthers}, {Role: mygo.RoleUnhide}, mygo.Separator(),
-		{Label: locales.MenuQuitApp(mygo.App.Name()), Accelerator: quitKeys, ToolTip: locales.MenuQuitTip(), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
+		{Label: locales.MenuQuitApp(mygo.App.Name()), Accelerator: quitKeys, Click: func(*mygo.MenuItem, *mygo.Window) { a.update(a.quit) }},
 		a.item("app.quitAll")}
 	// The app menu is macOS's: MyGo leaves it out elsewhere, with its items'
 	// shortcuts, so they go in a menu of Kero's there, without macOS's own.
 	kero := &mygo.MenuItem{Role: mygo.RoleAppMenu, Submenu: appMenu}
 	if runtime.GOOS != "darwin" {
-		kero = &mygo.MenuItem{Label: "Kero", Submenu: []*mygo.MenuItem{a.item("settings.open"), a.item("cli.install"), updater.MenuItem(), mygo.Separator(),
-			{Label: locales.MenuQuit(), Accelerator: quitKeys, ToolTip: locales.MenuQuitTip(), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
+		kero = &mygo.MenuItem{Label: "Kero", Submenu: []*mygo.MenuItem{a.item("settings.open"), updater.MenuItem(), mygo.Separator(),
+			{Label: locales.MenuQuit(), Accelerator: quitKeys, Click: func(*mygo.MenuItem, *mygo.Window) { a.update(a.quit) }},
 			a.item("app.quitAll")}}
 	}
 	view := append(a.items("View", []string{"sidebar.toggle", "rightSidebar.toggle", "changes.toggle", "files.toggle"}, []string{"text.bigger", "text.smaller", "text.reset"}, []string{"theme.toggle"}, []string{quickAction}),
@@ -267,7 +243,6 @@ func (a *App) menu() *mygo.Menu {
 			a.items("Edit", []string{"find.open", "find.next", "find.previous"})...)},
 		{Label: locales.MenuPane(), Submenu: a.items("Pane",
 			[]string{"pane.split.right", "pane.split.down"},
-			[]string{"pane.browser", "browser.address"},
 			[]string{"pane.zoom"},
 			[]string{"pane.next", "pane.previous", "pane.left", "pane.right", "pane.up", "pane.down"})},
 		{Label: locales.MenuView(), Submenu: view},
@@ -414,24 +389,3 @@ var quitKeys = func() string {
 	}
 	return "Ctrl+Shift+Q"
 }()
-
-// fromMay reports whether an action another machine's program asked for
-// (kero do, a.from) may run: one that acts on a session acts on one of
-// that host's alone, never on this machine's, which a local program's may;
-// one of the app, as Settings or the sidebar, may.
-func (a *App) fromMay(id string, args map[string]string) bool {
-	h := a.from
-	if h == nil || !h.remote() {
-		return true
-	}
-	switch {
-	case id == "session.new" || id == "session.newHome":
-		p := args["project"]
-		return p == "" || a.hostOf(p) == h
-	case strings.HasPrefix(id, "pane.") || id == "changes.toggle" || id == "files.toggle" || id == "rightSidebar.toggle":
-		return a.session(a.selected) != nil && a.selectedHost() == h
-	case id == quickAction:
-		return false // this machine's screen is no other's to drop on
-	}
-	return true
-}

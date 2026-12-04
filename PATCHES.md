@@ -22,8 +22,7 @@
   - `<YYYYMMDDHH>` 取打包/发布时的本地日期与小时（24 小时制，如 `2026111518`）。
 - **兼容性**：
   - 符合 SemVer 2.0.0 预发布格式；
-  - 满足 `internal/update/update.go` 中 `ValidVersion`（`^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$`）；
-  - 满足 `scripts/install-server.ps1`、`scripts/install-server.sh` 与 `.github/workflows/release.yml` 的 `v$(jq -r .version mygo.json)` 校验；
+  - 满足 `.github/workflows/release.yml` 的 `v$(jq -r .version mygo.json)` 校验；
   - 满足 `mygo` Windows 资源版本解析（在 `-` 处截断主版本号）。
 
 ---
@@ -42,7 +41,9 @@
 | P008 | 已应用 | 2026-11-15 | `7cccddc` | UI 与会话创建 | Workspace 顶部标签栏右键 `+` 支持选择 Shell 新建标签页，且不应用默认文件夹与默认命令 |
 | P009 | 已应用 | 2026-11-15 | `bf7369e` | 快捷键与设置 | 在快捷键设置、配置文件、Edit 菜单与终端中新增可自定义/解绑的复制（`edit.copy`）与粘贴（`edit.paste`）快捷键（含 `Insert` 键录制） |
 | P010 | 已应用 | 2026-11-15 | `d500561`、`bb30f45` | Windows 测试与发布 | 修复 `windows-latest` Runner 下 `TestSaveKeepsASymlinkedConfig` 与 `TestConsoleInheritCursor/system` 兼容性，并补充 `CHANGELOG.md` 发版说明 |
-| P011 | 已应用 | 2026-12-04 | 待提交 | 会话恢复 | `kerod` 重启恢复会话时，跟随工作区默认命令的会话重新执行工作区当前的默认命令 |
+| P011 | 已应用 | 2026-12-04 | `4930c1d` | 会话恢复 | 恢复会话时（`kerod` 重启，P013 起为 Kero 启动），跟随工作区默认命令的会话重新执行工作区当前的默认命令 |
+| P012 | 已应用 | 2026-12-04 | 待提交 | 功能精简 | 移除服务端 / 远程主机（`kero-server`、tailnet 监听、远程安装与更新）、内置浏览器与 `kero` CLI，改为纯本地终端（本机 `kerod` 随后由 P013 移除） |
+| P013 | 已应用 | 2026-12-04 | 待提交 | 功能精简 | 移除 `kerod` 后台守护进程：会话引擎改在应用内运行，退出 Kero 即结束会话、下次启动时恢复；有程序运行时退出前确认；删除后台服务设置与重启入口 |
 
 ---
 
@@ -136,7 +137,7 @@
      - `internal/daemon/worktree_test.go`（`TestWorktreePath`）：在 Windows 下为虚拟绝对路径加上 `C:` 盘符；
      - `internal/git/git_test.go`（`TestLocal`）：将符号链接测试拆分子测试并在 Windows 无符号链接权限时跳过。
 - **同步上游时的冲突处理原则**：
-  - `mygo.json`、`internal/update/update.go`、`scripts/install-server.*` 中保持 `FlintyLemming/kero-win` 与自有 `publicKey` 不被上游覆盖；
+  - `mygo.json` 中保持 `FlintyLemming/kero-win` 与自有 `publicKey` 不被上游覆盖（`internal/update/update.go`、`scripts/install-server.*` 已随 P012 删除）；
   - `.github/workflows/release.yml` 与 `.github/workflows/ci.yml` 保持纯手动 `workflow_dispatch` 发布、Windows-only 构建与测试策略；若上游更新 `.github/workflows/server.yml`，保持删除状态（`git rm`）；
   - 上述 `internal/*/*_test.go` 合并时保留 Windows 兼容断言。
 
@@ -245,6 +246,81 @@
   - `internal/daemon/restore_command_test.go` 为独立新增文件；
   - 合并 `internal/daemon/store.go` 时保留 `savedPane.ProjectCommand`、`saveState` 中的写入、`restore` 中按工作区查找默认命令、`restorePane` 的 `projectCmd` 参数与 `restoreCommand`；若上游调整 `restorePane` 的启动方式（如重新支持恢复程序），需确保默认命令仍会传给 `p.start`；
   - 合并 `internal/daemon/sessions.go` 与 `internal/daemon/session.go` 时保留 `takesCmd` 判定与 `pane.projectCmd` 字段。
+
+### P012：移除服务端与远程主机、内置浏览器和命令行
+
+- **日期**：2026-12-04
+- **目的**：把 Kero 收敛为纯本地终端：删除所有“服务端 / 远程”的概念（设置里的主机页、远程主机连接、`kero-server` 服务端构建、`kerod` 网络监听与远程更新），同时删除内置浏览器窗格和 `kero` 命令行。本项完成时会话仍运行在本机 `kerod` 中，退出后继续运行；`kerod` 随后由 P013 移除。
+- **改动清单**：
+  1. **删除的目录与文件**：
+     - 服务端与远程：`cmd/kero-server/`、`internal/remote/`、`internal/tailscale/`、`internal/service/`（systemd / launchd / 任务计划程序服务）、`internal/update/`（含 `sign/`，服务端构建的自更新）、`internal/daemon/listen.go`（含测试）、`internal/proto/remote.go`、`scripts/build-server.sh`、`scripts/install-server.sh`、`scripts/install-server.ps1`；
+     - 命令行：`internal/cli/`、`internal/clilink/`、`internal/daemon/binfirst.go`、`cli_install_unix.go`、`cli_install_windows.go`、`automate.go`（含测试，`kero do` / `kero focus` 远程控制）；
+     - 浏览器：`internal/adblock/`、`internal/proto/url.go`（含测试）、`browser.go`、`adblock.go`、`favicon.go`、`internal/daemon/browser_test.go`；
+     - 应用层主机界面：`hosts_color.go`、`hosts_settings.go`、`hosts_view.go`、`hosts_test.go`、`picker.go`（远程目录选择器，含测试）、`internal/settings/hosts_test.go`；
+     - 其他：`internal/shell/quote.go`（含测试，仅供远程 PowerShell 使用）、`icons/f7-globe.svg`、`icons/f7-chevron-left.svg`、`icons/f7-arrow-clockwise.svg`、`icons/f7-doc-on-doc.svg`、`icons/f7-arrow-up-right.svg`、`icons/f7-pencil.svg`；
+     - 文档：`docs/cli.md`、`docs/remote.md` 及 `docs/ja/`、`docs/zh/` 下的同名文件。
+  2. **`kerod` 与协议（`internal/daemon`、`internal/proto`、`internal/client`）**：
+     - `daemon.go` 去掉网络监听、客户端列表、CLI 链接与服务管理（`underService`、`successor`、`linkCLI`、`clientList` 等），只保留本机 socket / 命名管道（P013 中进一步改为应用内的内存连接）；窗格环境不再注入 `KERO_SESSION`、`KERO_PANE`、`KERO_SOCKET`，并从继承环境中过滤 `KERO_SOCKET`；
+     - `rpc.go` 删除仅供 CLI / 远程 / 浏览器使用的方法：`watch`、`send`、`read`、`select`、`do`、`notify`、`pane.report`、`wait`、`browser`、`browser.answer`、`pane.page`、`git.diff`、`fs.delete`、`paste.file`、`host.info`、`clients`；保留 `host.shells`（本机 Shell 列表）；
+     - `store.go` / `sessions.go` 去掉浏览器窗格：旧版本保存的浏览器窗格在恢复时丢弃，只含浏览器窗格的会话随之移除（`internal/daemon/daemon_test.go`，独立新增）；`takesCmd` 不再判断 `URL`；
+     - `fs.go` 去掉远程删除与粘贴上传；FS 相关参数类型移到新增的 `internal/proto/fs.go`；删除 `proto.Ago`、`Pane.Browser` 等；
+     - `client.go` 的 `StartDaemon` 只启动本机可执行文件（不再经由服务管理器，P013 中已删除）；原 `cli.StopDaemon` 移到 `client.StopDaemon`（P013 起用于首次启动时停止旧版 `kerod`）；
+     - `internal/build` 去掉 `Server` 标记；`kerod_build.go` 的 `//go:embed` 与依赖模块清单同步删减（`kerod_build.go` 已在 P013 删除）。
+  3. **设置与配置（`internal/settings`）**：
+     - 删除 `Hosts`、`Listen`、`ListenAllow`、`RemoteUpdates`、`RemoteControl`、`BlockAds`、`AdLists` 及 `settings.Reference`（仅 `kero config show` 使用）；
+     - 新增 `retired` 键列表：`host`、`listen`、`listen-allow`、`remote-updates`、`remote-control`、`browser-block-ads`、`browser-filter-list` 读取时不报错，保存时自动清除（`internal/settings/retired_test.go`，独立新增）。
+  4. **应用层（根目录）**：
+     - `hosts.go` 重写为单一本机 `kerod` 连接（`a.kerod` / `a.local()`；P013 起为 `a.host`，连接应用内的会话引擎）；`app.go`、`view.go`、`tabs.go`、`side.go`、`panes.go`、`tray.go`、`quick.go`、`palette.go`、`workspace.go`、`worktree.go`、`project_order.go`、`project_shell.go`、`files*.go`、`backup.go`、`edits.go`、`paste.go`、`peek.go`、`find.go`、`icons.go` 去掉主机分组、主机标签 / 颜色、主机菜单、远程粘贴上传、远程目录选择器与浏览器窗格分支；路径拼接改用本地 `joinPath`（行为与原 `host.joinPath` 对本机一致）；
+     - `actions.go` / `internal/actions` 删除 `cli.install`、`pane.browser`、`browser.address` 及动作的 `Remote` 标记；
+     - 设置窗口删除 **主机**、**浏览器**、**命令行** 三页（含 Experimental 标签），`settings_search.go` 同步删除对应搜索词；
+     - 窗格尺寸认领（Claim）不再依据系统空闲时间判断“用户去了另一台机器”（删除 `idleTime` / `watchReturn`），只在窗口获得焦点时认领，主窗口与 Quick Terminal 之间的认领保持不变。
+  5. **本地化、依赖与文档**：
+     - `locales/en.json`、`locales/ja.json`、`locales/zh-Hans.json` 删除 134 条不再使用的文案，改写 `setNewSessionFolderDetail`、`setEnvironmentDetail`，并重新生成 `locales/catalog_gen.go`；
+     - `go.mod` / `go.sum` 删除 `github.com/BurntSushi/toml`、`github.com/coder/websocket`、`github.com/hashicorp/yamux`、`golang.org/x/term`；
+     - `docs/sidebar.json` 去掉 Automation 分组；`docs/`、`docs/ja/`、`docs/zh/` 下 `changes`、`configuration`、`index`、`panes`、`quick-start`、`sessions`、`shortcuts`、`status` 删除 CLI / 远程主机 / 浏览器内容，状态上报改为直接介绍 OSC `7501`；更新 `README.md`、`RELEASING.md`。`website/` 与 `plans/` 保持上游原样未改。
+- **同步上游时的冲突处理原则**：
+  - 上游修改上述已删除的目录 / 文件（`cmd/kero-server/**`、`internal/cli/**`、`internal/clilink/**`、`internal/remote/**`、`internal/tailscale/**`、`internal/service/**`、`internal/update/**`、`internal/adblock/**`、`browser.go`、`hosts_*.go`、`picker.go`、`automate.go`、`docs/*/cli.md`、`docs/*/remote.md` 等）时保持删除状态（`git rm`）。
+  - 上游在 `internal/daemon/rpc.go`、`daemon.go`、`store.go`、`sessions.go`、`internal/proto/proto.go` 中新增的远程 / CLI / 浏览器方法与字段不要合入；与本机会话相关的改动照常保留。若上游新增 CLI 专用 RPC，可直接丢弃。
+  - 上游在 `app.go`、`view.go`、`side.go`、`tabs.go`、`settings_view.go`、`files*.go` 等文件中按主机分支的代码（`a.hostOf`、`h.remote()`、`g.host`、`a.from` 等）合并时折叠为本机逻辑（`a.local()`），浏览器窗格分支直接删除。
+  - 上游新增的设置键若属于远程 / CLI / 浏览器，加入 `internal/settings/config.go` 的 `retired` 列表而非实现；合并 `locales/*.json` 后重新运行 `go tool mygo generate` 并删除无人引用的文案。
+  - P011 中“浏览器窗格不跟随默认命令”的判定已随本项删除，合并 `sessions.go` 时无需恢复 `p.URL` 条件。
+
+### P013：移除 `kerod`，会话引擎改在应用内运行
+
+- **日期**：2026-12-04
+- **目的**：在 P012 的基础上去掉最后一个独立进程 `kerod`：会话引擎随 Kero 启动、在 Kero 进程内运行，退出 Kero 即结束会话，下次启动时按 `restore-sessions` 恢复（含 P011 的默认命令重跑）。“退出后会话不再继续运行”为有意取舍。
+- **改动清单**：
+  1. **删除的文件**：`internal/daemon/socket_unix.go`、`internal/daemon/socket_windows.go`、`internal/daemon/peer_darwin.go`、`internal/daemon/peer_linux.go`、`internal/daemon/peer_other.go`、`internal/detach/`（整个包）、`kerod_build.go`、`kerod_build_test.go`。
+  2. **会话引擎（`internal/daemon`）**：
+     - `daemon.go`：以 `Start()` / `Close()` / `Dial()` 取代 `Run()`。`Start` 创建数据目录，取得 `kerod.lock`（与旧版 `kerod` 共用；`takeLock` 最多等待 `lockWait` = 5 秒，仍被占用则返回 `ErrRunning`），打开 `kero.log`（超过 4 MB 时截断），写入运行标记 `kero.running`（上次未正常关闭时在日志中记录 `the previous run did not close`），然后 `writeZshenv`、`restore`，并启动广播、保存、定时与 Git 跟踪循环；`Close` 只执行一次：结束全部窗格，保存历史与 `state.json`，此后不再写盘，删除运行标记并释放锁；`Dial` 返回一对内存连接并在另一端 `serve`。去掉信号处理、空闲自动退出、连接计数与 `executable()`；
+     - 新增 `pipe.go`：带缓冲（每个方向上限 `pipeLimit` = 1 MB）、支持读写截止时间的内存 `net.Conn`，行为与 socket 一致（写入不等待对端读取）；
+     - `store.go`：`saveState` / `saveHistories` 由 `saveMu` 串行化，`Close` 之后（`closed`）不再写盘；
+     - `rpc.go`：`shutdown` 只结束全部会话并保存（应用随后退出），不再延迟停止引擎；
+     - `lock_unix.go` / `lock_windows.go` 只保留 `lockFile`，删除 `notifyStop`；
+     - 测试：新增 `start_test.go`（`TestStartClose`）与 `pipe_test.go`（`TestPipe`），`diagnostics_unix_test.go` 删除基于 `Run` 的两个用例。
+  3. **协议与客户端（`internal/client`、`internal/proto`、`internal/build`）**：
+     - `client.go` 删除 `Local`、`dial`、`StartDaemon`、`Connect`、`Attach`，保留 `ConnectVia` / `AttachVia`；`DaemonPID` 与 `StopDaemon` 只用于找到并停止旧版 Kero 留下的 `kerod`；
+     - `proto.Welcome` 删除 `App`、`Build`；`SocketPath` / `StopEvent` 只供停止旧版 `kerod`；
+     - `internal/build` 删除 `Daemon` 标记。
+  4. **应用层（根目录）**：
+     - `hosts.go`：`host` 持有引擎：`engine()` 首次调用时先 `client.StopDaemon()` 停止旧版 `kerod`，再 `daemon.Start()`；`closeEngine()` 关闭引擎；`connect()` 经 `client.ConnectVia` 连接，引擎被另一个 Kero 占用时提示 `connInUse`；删除重试、版本过期（stale）检测与 `daemonApp` / `daemonFP`；
+     - `main.go`：`mygo.App.OnQuit` 调用 `closeEngine`；以 `kero __kerod`（旧版 Kero 启动 `kerod` 的方式）启动时直接退出；删除 `stopDaemon`；
+     - `app.go`：连接状态精简为 `connConnecting` / `connReady` / `connFailed`；删除 `daemonStale`、`offerRestart`、`restartDaemon`；新增 `quit()`、`quitQuestion()`、`busyCount()`：从菜单、托盘、快捷键退出及无托盘时关闭最后一个窗口时，若有窗格运行着 Shell 以外的程序且开启了 `confirm-close`，先弹出确认。确认不放在 `OnBeforeQuit` 中，因为更新器的 `App.Relaunch()` 同样经过它，一旦阻止，重新启动就会变成普通退出；`quitAndEnd` 改为“彻底结束全部会话、不再恢复”；
+     - `actions.go`、`tray.go`：退出菜单项与 `lastWindowClosed` 改为 `a.update(a.quit)`，去掉退出菜单项的 Tooltip；
+     - `view.go`：删除底栏重启 `kerod` 的提示（`restartChip`），启动失败卡片提供“重试”；
+     - `settings_view.go`、`settings_search.go`、`palette.go`：删除 **高级 → 后台服务** 分组、对应搜索词与命令面板的 **Restart Background Service**；**高级 → 数据** 新增 **日志** 行（显示 `kero.log` 所在位置）；
+     - `workspace.go`、`worktree.go`：引擎未就绪时的提示改用 `connNotReady`；
+     - 测试：`app_test.go` 的 `projectClient` 改用 `net.Pipe` + `client.ConnectVia`；`view_test.go` 以 `TestQuitAsksWhileProgramsRun` 取代 `TestRestartStaleDaemon`；`settings_test.go` 更新设置项文案与搜索期望。
+  5. **本地化与文档**：
+     - `locales/*.json`：删除后台服务、重启 `kerod`、更新后重启服务等文案（`svc*`、`restart*`、`setBackgroundService*`、`paletteRestartService*`、`commonRestartService`、`confirmRestartServiceTitle`、`footerServiceTip`、`updateRestartTip`、`updatedTitle`、`updatedDetail`、`connCantReach`、`menuQuitTip`），新增 `confirmQuitTitle`、`confirmQuitDetail`、`connCantStart`、`connInUse`、`connNotReady`，改写 `confirmQuitAllDetail`、`setRestoreSessions*`、`setSessionsDetail`、`setAskBeforeClosingDetail`、`statusConnecting*`、`emptyDetail`，并重新生成 `locales/catalog_gen.go`；
+     - `docs/`、`docs/ja/`、`docs/zh/` 下 `index`、`quick-start`、`sessions`、`shortcuts`、`status`、`configuration` 改为“退出即结束、重开时恢复”的说明；`.github/ISSUE_TEMPLATE/bug_report.yml` 去掉 CLI / `kerod` 选项并指向 **设置 → 高级 → 数据 → 日志**；`RELEASING.md` 同步措辞；
+     - 注释：`internal/settings/settings.go`、`internal/settings/config.go`（`restore-sessions`、`confirm-close` 说明）、`quick.go`、`internal/git/hide_windows.go`、`internal/daemon/pty_windows.go`。
+- **同步上游时的冲突处理原则**：
+  - 上游修改已删除的 `internal/daemon/socket_*.go`、`internal/daemon/peer_*.go`、`internal/detach/**`、`kerod_build.go`（含测试）时保持删除状态（`git rm`）。
+  - 上游对 `daemon.Run` 的改动（启动顺序、新增循环、恢复、保存等）合入 `Start` / `Close`；与 socket、信号、空闲退出、连接计数、`executable()`、服务 / 进程分离有关的部分不要合入。上游 RPC 中依赖“客户端断开后 `kerod` 继续运行”的逻辑（如 `shutdown` 后延迟退出）按应用内引擎改写：引擎的生命周期由应用的 `OnQuit` 决定。
+  - 上游对 `client.go` 中 `StartDaemon`、`Connect`、`Attach`、`dial` 的修改丢弃；保留 `ConnectVia` / `AttachVia` 与用于迁移的 `DaemonPID` / `StopDaemon`；`proto.Welcome` 不恢复 `App` / `Build`，`internal/build` 不恢复 `Daemon`。
+  - 上游新增的“重启后台服务 / 版本过期提示 / 更新后重启 `kerod`”类界面与文案不要合入；合并 `locales/*.json` 后重新运行 `go tool mygo generate` 并删除无人引用的文案。
+  - 保留 `main.go` 中的 `__kerod` 早退与 `OnQuit(closeEngine)`；锁文件名 `kerod.lock` 不要改（与旧版 `kerod` 互斥）；退出确认保持在 `a.quit()` 中，不要移到 `OnBeforeQuit`。
 
 ---
 

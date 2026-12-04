@@ -1,7 +1,6 @@
 package main
 
 import (
-	"math"
 	"slices"
 	"strings"
 	"unicode"
@@ -34,7 +33,6 @@ type paletteItem struct {
 	run     func()
 	score   int
 	words   string // what finds it besides its title and detail, unshown
-	top     bool   // what the query asks for outright, before any match
 }
 
 func (a *App) openPalette() {
@@ -54,56 +52,33 @@ func (a *App) paletteItems() []paletteItem {
 			if s.Process != "" {
 				detail += " · " + s.Process
 			}
-			h := a.hostOf(id)
-			if h.remote() {
-				detail = h.name + " · " + detail
-			}
-			items = append(items, paletteItem{session: s, title: s.DisplayName(a.set.SessionName), detail: detail + " · " + h.shortDir(s.WorkDir()),
+			items = append(items, paletteItem{session: s, title: s.DisplayName(a.set.SessionName), detail: detail + " · " + proto.ShortDir(s.WorkDir()),
 				run: func() { delete(a.prefs.Collapsed, s.Project); a.selectSession(id) }})
 		}
 	}
 	var cmds []paletteItem
 	// Commands are found by their English names too, in any language.
 	en := locales.In("en")
-	// An address typed opens in a browser beside the pane the user is in.
-	if q := strings.TrimSpace(a.pal.query); proto.IsAddress(q) && a.session(a.selected) != nil {
-		cmds = append(cmds, paletteItem{title: locales.PaletteOpenInBrowser(), detail: proto.BrowserURL(q), top: true,
-			run: func() { a.openBrowser(q) }})
-	}
 	for _, act := range actions.All {
 		if act.ID == "edit.copy" || act.ID == "edit.paste" {
 			continue
 		}
 		id := act.ID
 		cmds = append(cmds, paletteItem{title: strings.TrimSuffix(actionTitle(act.ID), "…"), keys: actions.Glyphs(actions.Keys(act, a.set.Shortcuts)),
-			words: act.Title + " " + actionWords[id], run: func() { a.run(id, nil) }})
+			words: act.Title + " " + actionWords[id], run: func() { a.run(id) }})
 	}
 	for _, page := range settingsPages {
 		id := page.id
 		cmds = append(cmds, paletteItem{title: locales.PaletteSettingsPage(page.title()), words: "settings preferences " + id + " " + pageWords[id], run: func() { a.openSettings(id) }})
 	}
 	cmds = append(cmds, a.awakeCommands()...)
-	cmds = append(cmds, paletteItem{title: locales.PaletteRestartService(), detail: locales.PaletteRestartServiceDetail(),
-		words: en.PaletteRestartService() + " " + en.PaletteRestartServiceDetail(), run: a.restartDaemon})
 	for _, p := range a.st.Projects {
 		id := p.ID
-		h := a.hostOf(id)
 		var detail string
 		if p.Dir != "" {
-			detail = h.shortDir(p.Dir)
-			if h.remote() {
-				detail = h.name + " · " + detail
-			}
-		} else if h.remote() {
-			detail = h.name
+			detail = proto.ShortDir(p.Dir)
 		}
 		cmds = append(cmds, paletteItem{title: locales.NewSessionIn(p.Name), detail: detail, words: en.NewSessionIn(p.Name), run: func() { a.newSession(id) }})
-	}
-	for _, h := range a.hosts[1:] {
-		cmds = append(cmds,
-			paletteItem{title: locales.NewSessionIn(h.name), detail: h.addr.String(), words: en.NewSessionIn(h.name), run: func() { a.newSessionOn(h, "") }},
-			paletteItem{title: locales.PickerTitle(h.name), detail: h.addr.String(), words: en.PickerTitle(h.name), run: func() { a.openProjectOn(h) }},
-			paletteItem{title: locales.HostReconnectTo(h.name), detail: h.addr.String(), words: en.HostReconnectTo(h.name), run: func() { a.reconnectHost(h) }})
 	}
 	return append(items, cmds...)
 }
@@ -187,9 +162,6 @@ func (a *App) paletteView(c *ui.Context, pal *palette) {
 		sc = max(sc, keywords(a.pal.query, it.words))
 		if t := fuzzy(a.pal.query, it.title); t >= 0 {
 			sc = max(sc, t+50)
-		}
-		if it.top {
-			sc = math.MaxInt32
 		}
 		if sc < 0 {
 			continue
@@ -323,7 +295,7 @@ func confirmDialog(c *ui.Context, pal *palette, pending **confirmation) bool {
 
 // shortcuts are the window's keys that no menu item has.
 func (a *App) shortcuts(c *ui.Context) {
-	if a.pal.open || a.picker.open || a.confirm != nil || a.wtAsk != nil || a.cmdAsk != nil || a.wsAsk != nil {
+	if a.pal.open || a.confirm != nil || a.wtAsk != nil || a.cmdAsk != nil || a.wsAsk != nil {
 		return
 	}
 	keys := []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6, ui.Key7, ui.Key8, ui.Key9}

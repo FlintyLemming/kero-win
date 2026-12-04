@@ -1,7 +1,6 @@
 package main
 
 import (
-	"runtime"
 	"strings"
 	"time"
 
@@ -12,10 +11,11 @@ import (
 	"kero/locales"
 )
 
-// fetchShells queries h's kerod for its default shell and installed shell
+// fetchShells queries kerod for its default shell and installed shell
 // profiles asynchronously, publishing the result back to the UI thread.
-func (a *App) fetchShells(h *host) {
-	if h == nil || h.cl == nil {
+func (a *App) fetchShells() {
+	h := a.local()
+	if h.cl == nil {
 		return
 	}
 	cl := h.cl
@@ -40,7 +40,7 @@ func (a *App) fetchShells(h *host) {
 // background goroutine so opening the context menu never blocks the UI thread.
 func (a *App) ensureLocalShells() {
 	h := a.local()
-	if h == nil || h.shellsLoaded || h.shellsLoading {
+	if h.shellsLoaded || h.shellsLoading {
 		return
 	}
 	h.shellsLoading = true
@@ -62,20 +62,13 @@ func (a *App) ensureLocalShells() {
 	}()
 }
 
-func (a *App) hostShellOptions(h *host) (opts []proto.ShellOption, defaultName string) {
-	if h != nil && h.shellsLoaded {
+func (a *App) shellOptions() (opts []proto.ShellOption, defaultName string) {
+	if h := a.local(); h.shellsLoaded {
 		def := h.shellDefault
-		if !h.remote() && a.set.Shell != "" {
+		if a.set.Shell != "" {
 			def = a.set.Shell
 		}
-		return h.shells, a.hostShellLabel(h, def)
-	}
-	if h != nil && h.remote() {
-		osName := h.info.OS
-		if osName == "" {
-			osName = runtime.GOOS
-		}
-		return shell.DefaultOptions(osName), ""
+		return h.shells, a.shellLabel(def)
 	}
 	a.ensureLocalShells()
 	def := a.set.Shell
@@ -92,16 +85,14 @@ func shellOptionLabel(opt proto.ShellOption) string {
 	return opt.Name
 }
 
-func (a *App) hostShellLabel(h *host, sh string) string {
+func (a *App) shellLabel(sh string) string {
 	sh = strings.TrimSpace(sh)
 	if sh == "" {
 		return ""
 	}
-	if h != nil {
-		for _, opt := range h.shells {
-			if opt.ID == sh || (opt.Path != "" && strings.EqualFold(opt.Path, sh)) {
-				return shellOptionLabel(opt)
-			}
+	for _, opt := range a.local().shells {
+		if opt.ID == sh || (opt.Path != "" && strings.EqualFold(opt.Path, sh)) {
+			return shellOptionLabel(opt)
 		}
 	}
 	if strings.EqualFold(sh, "cmd") || strings.EqualFold(sh, "cmd.exe") || strings.EqualFold(shell.DefaultDisplayName(sh), "cmd.exe") {
@@ -118,7 +109,7 @@ func (a *App) projectShellMenu(m *ui.Menu, g group) {
 		return
 	}
 	m.Submenu(locales.SidebarDefaultShellMenu(), func(m *ui.Menu) {
-		opts, defName := a.hostShellOptions(g.host)
+		opts, defName := a.shellOptions()
 		autoLabel := locales.SidebarDefaultShellAuto()
 		if defName != "" {
 			autoLabel = locales.SidebarDefaultShellAutoNamed(defName)
@@ -156,7 +147,7 @@ func (a *App) setProjectShell(id, sh string) {
 				return
 			}
 			p.Shell = sh // at once; the daemon's state follows
-			a.call(id, "project.shell", proto.ProjectParams{ID: id, Shell: sh}, nil)
+			a.call("project.shell", proto.ProjectParams{ID: id, Shell: sh}, nil)
 			return
 		}
 	}
@@ -165,16 +156,10 @@ func (a *App) setProjectShell(id, sh string) {
 // newTabShellMenu attaches a right-click context menu to btn that lets the user
 // launch a new tab with a chosen shell without applying default folder or
 // default command settings.
-func (a *App) newTabShellMenu(btn ui.Element, h *host, projectID string) {
+func (a *App) newTabShellMenu(btn ui.Element, projectID string) {
 	btn.ContextMenu(func(m *ui.Menu) {
-		if h == nil {
-			h = a.local()
-		}
-		ready := h != nil && h.cl != nil
-		if h != nil && h.remote() && h.cl != nil && !h.shellsLoaded && !h.shellsLoading {
-			a.fetchShells(h)
-		}
-		opts, _ := a.hostShellOptions(h)
+		ready := a.local().cl != nil
+		opts, _ := a.shellOptions()
 		shown := make(map[string]bool, len(opts))
 		for _, opt := range opts {
 			id := opt.ID
@@ -183,14 +168,12 @@ func (a *App) newTabShellMenu(btn ui.Element, h *host, projectID string) {
 				shown[strings.ToLower(opt.Path)] = true
 			}
 			if m.Item(shellOptionLabel(opt)).ID(id).Disabled(!ready).Chosen() {
-				a.newSessionWithShell(h, projectID, id)
+				a.newSessionWithShell(projectID, id)
 			}
 		}
-		if h != nil && !h.remote() {
-			if sh := strings.TrimSpace(a.set.Shell); sh != "" && !shown[sh] && !shown[strings.ToLower(sh)] {
-				if m.Item(a.hostShellLabel(h, sh)).ID(sh).Disabled(!ready).Chosen() {
-					a.newSessionWithShell(h, projectID, sh)
-				}
+		if sh := strings.TrimSpace(a.set.Shell); sh != "" && !shown[sh] && !shown[strings.ToLower(sh)] {
+			if m.Item(a.shellLabel(sh)).ID(sh).Disabled(!ready).Chosen() {
+				a.newSessionWithShell(projectID, sh)
 			}
 		}
 	})

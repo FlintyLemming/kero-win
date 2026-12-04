@@ -14,17 +14,11 @@ import (
 // Files and folders dropped from the file manager onto the Files tab are
 // copied into the folder under the pointer: a folder's row, the folder of
 // a file's row, else the root. A name the folder holds already asks
-// first, to replace it or skip it. Only this machine's folders take them:
-// a remote host's would need the files uploaded there.
+// first, to replace it or skip it.
 
-// dropInto copies files dropped on the Files tab into dir, a folder of
-// the host of pane, asking first about names it holds already.
-func (a *App) dropInto(pane, dir string, files []string) {
-	h := a.hostOf(pane)
-	if h.remote() {
-		a.toast(locales.FilesDropRemote(h.name))
-		return
-	}
+// dropInto copies files dropped on the Files tab into dir, asking first
+// about names it holds already.
+func (a *App) dropInto(dir string, files []string) {
 	var clash []string
 	for _, f := range files {
 		to := filepath.Join(dir, filepath.Base(f))
@@ -59,7 +53,6 @@ func (a *App) dropInto(pane, dir string, files []string) {
 // replacing what has their names there with replace, else leaving it,
 // then lists the folder anew, unfolded.
 func (a *App) copyInto(dir string, files []string, replace bool) {
-	h := a.local()
 	go func() {
 		var failed []string
 		for _, f := range files {
@@ -71,7 +64,7 @@ func (a *App) copyInto(dir string, files []string, replace bool) {
 			fs := &a.side.files
 			fs.gen++
 			if fs.open != nil {
-				fs.open[filesKey(h, dir)] = true
+				fs.open[dir] = true
 			}
 			if len(failed) > 0 {
 				a.toast(locales.FilesCopyFailed(strings.Join(failed, "; ")))

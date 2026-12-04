@@ -119,17 +119,16 @@ type serveDialer struct{ d *Daemon }
 
 func (s serveDialer) Dial() (net.Conn, error) {
 	here, there := net.Pipe()
-	go s.d.serve(there, identity{peer: "uid 501", via: "unix"})
+	go s.d.serve(there)
 	return here, nil
 }
 
-// Two apps' streams of a shell's pane, as from two machines: the pane
-// takes the size of the one the user types in, not the focus reports an
-// app's terminal sends unasked, and goes back to the other as that one
-// leaves.
+// Two streams of a shell's pane, as of the main window and the quick
+// terminal: the pane takes the size of the one the user types in, not the
+// focus reports a terminal sends unasked, and goes back to the other as
+// that one leaves.
 func TestPaneSizeOverStreams(t *testing.T) {
 	d := testDaemon(t)
-	d.clients = map[*proto.ClientInfo]struct{}{}
 	ses, err := d.create(proto.CreateParams{Project: "pr"})
 	if err != nil {
 		t.Fatal(err)

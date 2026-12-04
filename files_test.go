@@ -59,21 +59,21 @@ func TestRightSidebar(t *testing.T) {
 	if a.prefs.Side != "" {
 		t.Errorf("the sidebar stayed: %q", a.prefs.Side)
 	}
-	a.run("rightSidebar.toggle", nil)
+	a.run("rightSidebar.toggle")
 	if a.prefs.Side != sideFiles {
 		t.Errorf("the sidebar came back on %q, not the tab it showed last", a.prefs.Side)
 	}
 
 	// Toggle Changes shows the tab and the diffs, and again hides both.
-	a.run("changes.toggle", nil)
+	a.run("changes.toggle")
 	if v := a.viewOf(s); a.prefs.Side != sideChanges || v == nil || v.kind != sideChanges {
 		t.Fatal("Toggle Changes didn't show the changes and their diffs")
 	}
-	a.run("changes.toggle", nil)
+	a.run("changes.toggle")
 	if a.prefs.Side != "" || a.viewOf(s) != nil {
 		t.Error("Toggle Changes again didn't hide the sidebar and the diffs")
 	}
-	a.run("files.toggle", nil)
+	a.run("files.toggle")
 	if a.prefs.Side != sideFiles || a.viewOf(s) != nil {
 		t.Errorf("Toggle Files showed %q, and the viewer %v", a.prefs.Side, a.viewOf(s))
 	}
@@ -88,13 +88,12 @@ func TestFilesTab(t *testing.T) {
 	g := &proto.GitInfo{Root: "/tmp/demo", Branch: "main", Default: "main"}
 	s.Panes[0].Git, s.Panes[1].Git = g, g
 	a.prefs.Side = sideFiles
-	h := a.hostOf(s.ID)
 	fs := &a.side.files
 	fs.dirs = map[string]*dirList{
-		filesKey(h, "/tmp/demo"): {entries: []proto.FSEntry{
+		"/tmp/demo": {entries: []proto.FSEntry{
 			{Name: ".git", Dir: true}, {Name: "internal", Dir: true}, {Name: "node_modules", Dir: true, Ignored: true}, {Name: "main.go"},
 		}},
-		filesKey(h, "/tmp/demo/internal"): {entries: []proto.FSEntry{{Name: "auth.go"}}},
+		"/tmp/demo/internal": {entries: []proto.FSEntry{{Name: "auth.go"}}},
 	}
 	tt := ui.NewTester(a.view, 1280, 720)
 	tt.Frame()
@@ -168,7 +167,7 @@ func TestCloseInViewer(t *testing.T) {
 	s.Panes[0].Process, s.Panes[1].Process = "", ""
 	a.prefs.Side = sideFiles
 	a.side.files.dirs = map[string]*dirList{
-		filesKey(a.hostOf(s.ID), "/tmp/demo"): {entries: []proto.FSEntry{{Name: "main.go"}}},
+		"/tmp/demo": {entries: []proto.FSEntry{{Name: "main.go"}}},
 	}
 	panes := len(s.Panes)
 	tt := ui.NewTester(a.view, 1280, 720)
@@ -196,7 +195,7 @@ func TestCloseInViewer(t *testing.T) {
 	tt.Frame()
 	fv.st.Buffer.Edit(editor.Edit{Start: 0, End: 0, Text: "// Main.\n"})
 	tt.Frame()
-	a.run("pane.close", nil)
+	a.run("pane.close")
 	tt.Frame()
 	tt.Frame()
 	if a.viewOf(s) == nil || a.confirm == nil {
@@ -205,7 +204,7 @@ func TestCloseInViewer(t *testing.T) {
 	if a.side.focused {
 		t.Fatal("the question left the keyboard in the viewer")
 	}
-	a.run("pane.close", nil)
+	a.run("pane.close")
 	tt.Frame()
 	if len(s.Panes) != panes {
 		t.Fatalf("Close behind the question closed a pane: %d of %d", len(s.Panes), panes)
@@ -221,24 +220,15 @@ func TestCloseInViewer(t *testing.T) {
 
 	// Without edits it closes at once, the keyboard back with the pane.
 	open()
-	a.run("pane.close", nil)
+	a.run("pane.close")
 	tt.Frame()
 	tt.Frame()
 	if a.viewOf(s) != nil || a.side.focused || len(s.Panes) != panes {
 		t.Fatalf("Close left viewer %+v, focused %v, %d panes of %d", a.viewOf(s), a.side.focused, len(s.Panes), panes)
 	}
 
-	// kero do means the pane, wherever the keyboard is.
-	v := open()
-	a.from = a.local()
-	a.run("pane.close", nil)
-	a.from = nil
-	tt.Frame()
-	if a.viewOf(s) != v || len(s.Panes) != panes-1 {
-		t.Fatalf("kero do left viewer %+v, %d panes of %d", a.viewOf(s), len(s.Panes), panes)
-	}
-
 	// With the keyboard out of the viewer, the pane closes and it stays.
+	v := open()
 	s.Panes = append(s.Panes, proto.Pane{ID: "extra"})
 	s.Layout = s.Layout.Split(s.Panes[0].ID, "extra", "right", 0.5)
 	tt.Frame()
@@ -250,9 +240,9 @@ func TestCloseInViewer(t *testing.T) {
 	if a.side.focused {
 		t.Fatal("the viewer kept the keyboard")
 	}
-	a.run("pane.close", nil)
+	a.run("pane.close")
 	tt.Frame()
-	if a.viewOf(s) != v || len(s.Panes) != panes-1 {
+	if a.viewOf(s) != v || len(s.Panes) != panes {
 		t.Fatalf("Close in the pane left viewer %+v, %d panes of %d", a.viewOf(s), len(s.Panes), panes)
 	}
 }
@@ -301,7 +291,7 @@ func TestCloseInChanges(t *testing.T) {
 
 	sf.d.New.Edit(editor.Edit{Start: 0, End: 0, Text: "// A.\n"})
 	tt.Frame()
-	a.run("pane.close", nil)
+	a.run("pane.close")
 	tt.Frame()
 	if a.viewOf(s) == nil || a.confirm == nil || len(s.Panes) != panes {
 		t.Fatalf("Close with edits left viewer %+v, confirm %+v, %d panes of %d", a.viewOf(s), a.confirm, len(s.Panes), panes)
@@ -338,7 +328,7 @@ func TestCloseAfterBranchChip(t *testing.T) {
 	if v := a.viewOf(s); v == nil || v.kind != sideChanges || !a.side.focused {
 		t.Fatalf("the chip left viewer %+v, focused %v", v, a.side.focused)
 	}
-	a.run("pane.close", nil)
+	a.run("pane.close")
 	tt.Frame()
 	if a.viewOf(s) != nil || len(s.Panes) != panes {
 		t.Fatalf("Close left viewer %+v, %d panes of %d", a.viewOf(s), len(s.Panes), panes)
@@ -360,13 +350,13 @@ func TestToggleChangesFocus(t *testing.T) {
 	tt.Advance(time.Second)
 	tt.Frame()
 
-	a.run("changes.toggle", nil)
+	a.run("changes.toggle")
 	tt.Frame()
 	tt.Frame()
 	if v := a.viewOf(s); v == nil || !a.side.focused {
 		t.Fatalf("Toggle Changes left viewer %+v, focused %v", v, a.side.focused)
 	}
-	a.run("pane.close", nil)
+	a.run("pane.close")
 	tt.Frame()
 	if a.viewOf(s) != nil || len(s.Panes) != panes {
 		t.Fatalf("Close left viewer %+v, %d panes of %d", a.viewOf(s), len(s.Panes), panes)
@@ -374,65 +364,14 @@ func TestToggleChangesFocus(t *testing.T) {
 
 	// Toggling it away gives the keyboard back.
 	a.prefs.Side = sideFiles
-	a.run("changes.toggle", nil)
+	a.run("changes.toggle")
 	tt.Frame()
 	tt.Frame()
-	a.run("changes.toggle", nil)
+	a.run("changes.toggle")
 	tt.Frame()
 	tt.Frame()
 	if a.viewOf(s) != nil || a.side.focused {
 		t.Fatalf("Toggle Changes again left viewer %+v, focused %v", a.viewOf(s), a.side.focused)
-	}
-
-	// In an app of its own: no terminal here takes the keyboard back above.
-	a = testApp(t)
-	s = &a.st.Sessions[0]
-	s.Panes[0].Git, s.Panes[1].Git = g, g
-	a.prefs.Side = sideFiles
-	tt = ui.NewTester(a.view, 1280, 720)
-	tt.Frame()
-	a.from = a.local()
-	a.run("changes.toggle", nil)
-	a.from = nil
-	tt.Frame()
-	tt.Frame()
-	if a.viewOf(s) == nil || a.side.focused {
-		t.Fatalf("kero do left viewer %+v, focused %v", a.viewOf(s), a.side.focused)
-	}
-}
-
-// With the viewer beside it, Close takes a browser pane once the user is in
-// its address bar, not the viewer they left. (A click in its page needs a
-// real web view, which no test's window has.)
-func TestCloseInBrowserBesideViewer(t *testing.T) {
-	a := testApp(t)
-	s := &a.st.Sessions[0]
-	s.Panes[1] = proto.Pane{ID: "b", Dir: "/tmp", URL: "http://localhost:5173", Status: proto.Idle, Progress: -1}
-	tt := ui.NewTester(a.view, 1280, 720)
-	tt.Frame()
-	tt.Frame()
-	fv := &fileView{pane: s.Panes[0].ID, path: "/tmp/a.go", rel: "a.go", fetched: time.Now()}
-	a.showFile(fv, []byte("package a\n"))
-	a.openView(s, sideFiles, fv)
-	a.focusViewer()
-	tt.Frame()
-	tt.Frame()
-	if !a.side.focused {
-		t.Fatal("the viewer didn't take the keyboard")
-	}
-	v := a.viewOf(s)
-	if err := tt.Click(locales.BrowserAddress()); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	tt.Frame()
-	if a.side.focused || a.focusOf(s) != "b" {
-		t.Fatalf("after the click: viewer focused %v, pane %q", a.side.focused, a.focusOf(s))
-	}
-	a.run("pane.close", nil)
-	tt.Frame()
-	if s.PaneByID("b") != nil || a.viewOf(s) != v {
-		t.Fatalf("Close left pane b %v, viewer %+v", s.PaneByID("b") != nil, a.viewOf(s))
 	}
 }
 
@@ -711,11 +650,10 @@ func TestFilesTabChanges(t *testing.T) {
 	g := &proto.GitInfo{Root: "/tmp/demo", Branch: "main", Default: "main"}
 	s.Panes[0].Git, s.Panes[1].Git = g, g
 	a.prefs.Side = sideFiles
-	h := a.hostOf(s.ID)
 	fs := &a.side.files
 	fs.dirs = map[string]*dirList{
-		filesKey(h, "/tmp/demo"):          {entries: []proto.FSEntry{{Name: "internal", Dir: true}, {Name: "main.go"}}},
-		filesKey(h, "/tmp/demo/internal"): {entries: []proto.FSEntry{{Name: "auth.go"}}},
+		"/tmp/demo":          {entries: []proto.FSEntry{{Name: "internal", Dir: true}, {Name: "main.go"}}},
+		"/tmp/demo/internal": {entries: []proto.FSEntry{{Name: "auth.go"}}},
 	}
 	calls := make(chan [2]string, 4)
 	cl, stop := projectClient(t, func(method string, raw json.RawMessage) (any, error) {
@@ -805,12 +743,12 @@ func TestFilesTabChanges(t *testing.T) {
 	showFileText(fv, "package internal\n")
 	fv.st.Buffer.Edit(editor.Edit{Start: 0, End: 0, Text: "// x\n"})
 	a.openView(s, sideFiles, fv)
-	fs.open[filesKey(h, "/tmp/demo/internal")] = true
-	a.renamed(h, "/tmp/demo/internal", "/tmp/demo/pkg", "internal", "pkg")
+	fs.open["/tmp/demo/internal"] = true
+	a.renamed("/tmp/demo/internal", "/tmp/demo/pkg", "internal", "pkg")
 	if fv.path != "/tmp/demo/pkg/auth.go" || fv.rel != "pkg/auth.go" || !fv.st.Buffer.Modified() {
 		t.Errorf("the viewer's file went to %q (%q), modified %v", fv.path, fv.rel, fv.st.Buffer.Modified())
 	}
-	if !fs.open[filesKey(h, "/tmp/demo/pkg")] || fs.open[filesKey(h, "/tmp/demo/internal")] {
+	if !fs.open["/tmp/demo/pkg"] || fs.open["/tmp/demo/internal"] {
 		t.Error("the folder renamed didn't stay unfolded")
 	}
 
@@ -1013,9 +951,8 @@ func TestDragFileIntoPane(t *testing.T) {
 	g := &proto.GitInfo{Root: "/tmp/demo", Branch: "main", Default: "main"}
 	s.Panes[0].Git, s.Panes[1].Git = g, g
 	a.prefs.Side = sideFiles
-	h := a.hostOf(s.ID)
 	a.side.files.dirs = map[string]*dirList{
-		filesKey(h, "/tmp/demo"): {entries: []proto.FSEntry{{Name: "my notes.md"}, {Name: "main.go"}}},
+		"/tmp/demo": {entries: []proto.FSEntry{{Name: "my notes.md"}, {Name: "main.go"}}},
 	}
 	tt := ui.NewTester(a.view, 1280, 720)
 	tt.Frame()

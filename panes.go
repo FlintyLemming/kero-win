@@ -75,7 +75,7 @@ func (a *App) setFocus(s *proto.Session, pane string) {
 	}
 	a.ensureTerm(pane)
 	a.touch(pane)
-	a.call(s.ID, "focus", proto.FocusParams{Session: s.ID, Pane: pane}, nil)
+	a.call("focus", proto.FocusParams{Session: s.ID, Pane: pane}, nil)
 }
 
 // focusTerminal gives the keyboard to the pane the user is in.
@@ -183,11 +183,11 @@ func (a *App) divider(c *ui.Context, pal *palette, s *proto.Session, l *proto.La
 		// Only the divider dragged saves the layout: another of the same
 		// session would save it every frame of the drag.
 		a.layoutDrag.session, a.layoutDrag.split = "", ""
-		a.call(s.ID, "layout", proto.LayoutParams{Session: s.ID, Layout: s.Layout.Clone()}, nil)
+		a.call("layout", proto.LayoutParams{Session: s.ID, Layout: s.Layout.Clone()}, nil)
 	}
 	if d.DoubleClicked() {
 		l.Ratio = 0.5
-		a.call(s.ID, "layout", proto.LayoutParams{Session: s.ID, Layout: s.Layout.Clone()}, nil)
+		a.call("layout", proto.LayoutParams{Session: s.ID, Layout: s.Layout.Clone()}, nil)
 	}
 }
 
@@ -198,9 +198,7 @@ func (a *App) divider(c *ui.Context, pal *palette, s *proto.Session, l *proto.La
 func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32, s *proto.Session, p *proto.Pane, top, left, right, multi bool) {
 	focused := p.ID == a.focusOf(s)
 	bg := pal.card
-	// A browser's page stays opaque, so its toolbar does too, and neither
-	// fades: a page is read, not typed into, from beside it.
-	if multi && !focused && !p.Browser() && a.set.DimUnfocused {
+	if multi && !focused && a.set.DimUnfocused {
 		bg = pal.cardDim
 	}
 	card := ui.Column(c.Key("pane-" + p.ID)).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Radius(14).Clip().Bind(a.paneRef("card-" + p.ID))
@@ -241,14 +239,9 @@ func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 
 	dragging := false
 	card.Children(func() {
-		if p.Browser() {
-			// A browser's address bar is its header.
-			dragging = a.paneBrowser(c, pal, bar, shown, s, p, top, left, right, multi, focused, hovered)
-		} else {
-			dragging = a.paneHeader(c, pal, bar, shown, s, p, top, left, right, multi, focused, hovered)
-			a.paneTerminal(c, pal, s, p)
-		}
-		if multi && !p.Browser() && a.set.DimUnfocused {
+		dragging = a.paneHeader(c, pal, bar, shown, s, p, top, left, right, multi, focused, hovered)
+		a.paneTerminal(c, pal, s, p)
+		if multi && a.set.DimUnfocused {
 			// The terminals the user is not in fade, text and all.
 			v := ui.Box(c.Key("veil")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Background(pal.veil)
 			v.Opacity(v.Animate("on", b2f(!focused), 160*time.Millisecond))
@@ -407,7 +400,7 @@ func (a *App) movePane(sid, pane, target string, zone dropZone) {
 	s.Zoomed = ""
 	a.setFocus(s, pane)
 	a.paneRef(pane).Focus()
-	a.call(sid, "layout", proto.LayoutParams{Session: sid, Layout: s.Layout.Clone()}, nil)
+	a.call("layout", proto.LayoutParams{Session: sid, Layout: s.Layout.Clone()}, nil)
 }
 
 // paneHeader builds a pane's header, and reports whether its title is
@@ -463,19 +456,9 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 				a.startRename(s.ID)
 			}
 			// The home directory names itself "~", which the title may
-			// already say; another machine's, as scp writes it: devbox:~/api.
-			h := a.hostOf(p.ID)
-			if dir := h.shortDir(p.WorkDir()); dir != title || h.remote() {
-				if !h.remote() {
-					ui.Text(c, dir).FontSize(13).TextColor(pal.textFaint).SingleLine().Ellipsis("…").Shrink(2).MinWidth(0)
-				} else {
-					// The host's name in its color, as the sidebar's strip
-					// marks it: no pane passes for another machine's.
-					ui.Row(c.Key("where")).Shrink(2).MinWidth(0).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, h.name+":").FontSize(13).FontWeight(500).TextColor(pal.hostColor(h)).SingleLine().Shrink(0)
-						ui.Text(c, dir).FontSize(13).TextColor(pal.textFaint).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0)
-					})
-				}
+			// already say.
+			if dir := proto.ShortDir(p.WorkDir()); dir != title {
+				ui.Text(c, dir).FontSize(13).TextColor(pal.textFaint).SingleLine().Ellipsis("…").Shrink(2).MinWidth(0)
 			}
 		})
 		if p.Git != nil {
@@ -512,7 +495,7 @@ func (a *App) sidebarButtons(c *ui.Context, pal *palette, bar ui.TitleBar, shown
 	}
 	ui.Row(c).Absolute().Left(a.chrome.buttonsLeft(bar)).Top(0).Bottom(0).AlignItems(ui.Center).Gap(2).Opacity(1 - 2*shown).Children(func() {
 		iconButton(c, "show-sidebar", sidebarIcon, a.tip(locales.SidebarShow(), "sidebar.toggle"), pal, a.toggleSidebar)
-		iconButton(c, "new-workspace-2", plusIcon, a.tip(locales.ActionNewWorkspace(), "project.new"), pal, func() { a.startNewWorkspace(nil) })
+		iconButton(c, "new-workspace-2", plusIcon, a.tip(locales.ActionNewWorkspace(), "project.new"), pal, func() { a.startNewWorkspace() })
 	})
 }
 
@@ -644,18 +627,6 @@ func (a *App) paneTerminal(c *ui.Context, pal *palette, s *proto.Session, p *pro
 			if a.find.pane == p.ID {
 				a.findBar(c, pal, p, e.term)
 			}
-		case e == nil && a.hostOf(p.ID).remote() && a.hostOf(p.ID).conn != connReady:
-			// Shown as it was, until its host is back.
-			h := a.hostOf(p.ID)
-			switch {
-			case h.conn == connConnecting || h.busy != "":
-				ui.Column(c).Fill().Center().Gap(10).Children(func() {
-					ui.Spinner(c)
-					ui.Text(c, locales.HostReconnectingTo(h.name)).FontSize(12.5).TextColor(pal.textFaint)
-				})
-			default:
-				a.message(c, pal, a.hostProblem(h), h.err, locales.CommonTryAgain(), func() { a.reconnectHost(h) })
-			}
 		case e != nil && e.err != "":
 			a.message(c, pal, locales.PaneCantShow(), e.err, locales.CommonTryAgain(), func() {
 				a.dropTerm(p.ID)
@@ -685,14 +656,12 @@ func (a *App) splitPane(s *proto.Session, at, direction string) {
 	a.split(s, proto.CreateParams{Split: at, Direction: direction})
 }
 
-// split makes a pane beside another, as p asks, on the session's host,
-// and puts the user in it.
+// split makes a pane beside another, as p asks, and puts the user in it.
 func (a *App) split(s *proto.Session, p proto.CreateParams) {
 	if s == nil {
 		return
 	}
-	h := a.hostOf(s.ID)
-	if pane := s.PaneByID(p.Split); pane != nil && !pane.Browser() {
+	if pane := s.PaneByID(p.Split); pane != nil {
 		p.Cols, p.Rows = pane.Cols, pane.Rows
 		if p.Direction == "down" || p.Direction == "up" {
 			p.Rows = max(p.Rows/2, 4)
@@ -700,7 +669,7 @@ func (a *App) split(s *proto.Session, p proto.CreateParams) {
 			p.Cols = max(p.Cols/2, 10)
 		}
 	}
-	cl := h.cl
+	cl := a.local().cl
 	if cl == nil {
 		return
 	}
@@ -712,7 +681,7 @@ func (a *App) split(s *proto.Session, p proto.CreateParams) {
 				a.toast(err.Error())
 				return
 			}
-			a.replaceSession(h, ns)
+			a.replaceSession(ns)
 			if cur := a.session(ns.ID); cur != nil {
 				if a.focus == nil {
 					a.focus = map[string]string{}
@@ -720,11 +689,7 @@ func (a *App) split(s *proto.Session, p proto.CreateParams) {
 				a.focus[ns.ID] = ns.Focus
 				a.ensureTerm(ns.Focus)
 				a.touch(ns.Focus)
-				if !a.isBrowser(ns.Focus) {
-					// A browser takes the keyboard in its address bar, or
-					// its page once it has one.
-					a.paneRef(ns.Focus).Focus()
-				}
+				a.paneRef(ns.Focus).Focus()
 			}
 		})
 	}()
@@ -732,16 +697,14 @@ func (a *App) split(s *proto.Session, p proto.CreateParams) {
 
 // replaceSession puts a session as kerod answered into the state, before
 // the state that has it comes.
-func (a *App) replaceSession(h *host, ns proto.Session) {
-	// Its new pane is the host's from now, as its terminal attaches there.
-	a.own(h, ns)
+func (a *App) replaceSession(ns proto.Session) {
 	for i := range a.st.Sessions {
 		if a.st.Sessions[i].ID == ns.ID {
 			a.st.Sessions[i] = ns
 			return
 		}
 	}
-	a.addPending(h, ns)
+	a.addPending(ns)
 }
 
 func (a *App) closePane(s *proto.Session, pane string, ask bool) {
@@ -795,8 +758,7 @@ func (a *App) closePane(s *proto.Session, pane string, ask bool) {
 		}
 	}
 	a.dropTerm(pane)
-	a.dropWeb(pane)
-	a.call(pane, "pane.close", proto.IDParams{ID: pane}, nil)
+	a.call("pane.close", proto.IDParams{ID: pane}, nil)
 	a.focusTerminal()
 }
 
@@ -813,7 +775,7 @@ func (a *App) zoomPane(s *proto.Session, pane string) {
 		s.Zoomed = pane
 		a.setFocus(s, pane)
 	}
-	a.call(s.ID, "zoom", proto.FocusParams{Session: s.ID, Pane: pane}, nil)
+	a.call("zoom", proto.FocusParams{Session: s.ID, Pane: pane}, nil)
 	a.paneRef(pane).Focus()
 }
 
@@ -868,17 +830,16 @@ func chip(c *ui.Context, pal *palette, bg, fg ui.Color, fn func()) ui.Element {
 // closeFocused closes what the user is in: the viewer while it has the
 // keyboard, else the pane, or the session with its last pane. While a
 // question shows, as the viewer's to save its edits, the keyboard is the
-// question's: Close waits on its answer, as the window's keys do. A program
-// asking through kero do means the pane, wherever the keyboard happens to be.
+// question's: Close waits on its answer, as the window's keys do.
 func (a *App) closeFocused() {
 	s := a.session(a.selected)
 	if s == nil {
 		return
 	}
-	if a.confirm != nil && a.from == nil {
+	if a.confirm != nil {
 		return
 	}
-	if a.side.focused && a.from == nil && a.viewOf(s) != nil {
+	if a.side.focused && a.viewOf(s) != nil {
 		a.closeView(s)
 		return
 	}

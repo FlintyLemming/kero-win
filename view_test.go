@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 
@@ -190,13 +189,6 @@ func TestSidebarRejectsUnavailableDrops(t *testing.T) {
 		{"disconnected", func(a *App) { a.local().conn = connFailed }},
 		{"no client", func(a *App) { a.local().cl = nil }},
 		{"palette", func(a *App) { a.pal.open = true }},
-		{"folder picker", func(a *App) { a.picker = folderPicker{open: true, host: a.local()} }},
-		{"only remote connected", func(a *App) {
-			h := &host{name: "remote", conn: connReady, cl: a.local().cl, loaded: true}
-			a.hosts = append(a.hosts, h)
-			a.owner = map[string]*host{"s1": h, "p1": h, "a": h, "b": h}
-			a.local().conn, a.local().cl = connFailed, nil
-		}},
 		{"confirmation", func(a *App) { a.confirm = &confirmation{open: true, title: "Confirm", action: "Close"} }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -209,18 +201,6 @@ func TestSidebarRejectsUnavailableDrops(t *testing.T) {
 				t.Errorf("sidebar received a drop while %s", tc.name)
 			}
 		})
-	}
-}
-
-func TestSidebarLocalDropWithRemoteSelected(t *testing.T) {
-	a := testDropApp(t)
-	h := &host{name: "remote", conn: connFailed, loaded: true}
-	a.hosts = append(a.hosts, h)
-	a.owner = map[string]*host{"s1": h, "p1": h, "a": h, "b": h}
-	tt := ui.NewTester(a.view, 1100, 640)
-	tt.Frame()
-	if !tt.DropFiles(30, 400, t.TempDir()) {
-		t.Error("local sidebar drop was blocked by the selected remote host")
 	}
 }
 
@@ -476,26 +456,30 @@ func TestSessionTooltipAtPointer(t *testing.T) {
 	}
 }
 
-// A kerod of another version of Kero gets a chip to restart it, which asks
-// first while a program runs, as the restart ends it.
-func TestRestartStaleDaemon(t *testing.T) {
+// Quitting ends what runs in the sessions: Kero asks first while a
+// program runs in a pane, unless told not to ask.
+func TestQuitAsksWhileProgramsRun(t *testing.T) {
 	a := testApp(t)
-	a.local().conn, a.local().daemonApp = connReady, "1.9.0"
-	a.st.Sessions[0].Process = "claude"
-	tt := ui.NewTester(a.view, 1100, 640)
-	tt.Frame()
-	if err := tt.Click("Restart Service"); err != nil {
-		t.Fatalf("no chip to restart kerod: %v; texts %q", err, tt.Texts())
+	a.set.ConfirmClose = true
+	if q := a.quitQuestion(); q != nil {
+		t.Fatalf("asked to quit with no program running: %+v", q)
 	}
-	tt.Frame()
-	if a.confirm == nil || !strings.Contains(a.confirm.detail, "Kero 1.9.0") {
-		t.Fatalf("no question before the restart: %+v", a.confirm)
+	a.st.Sessions[0].Panes[1].Process = "claude"
+	q := a.quitQuestion()
+	if q == nil {
+		t.Fatal("quit without asking while claude runs")
 	}
-
-	a.confirm, a.local().daemonApp = nil, mygo.App.Version()
-	tt.Frame()
-	if tt.HasText("Restart Service") {
-		t.Error("a chip to restart a kerod of this version")
+	if !strings.Contains(q.detail, "1 session") {
+		t.Errorf("the question tells of no session: %q", q.detail)
+	}
+	a.st.Sessions[0].Panes[1].Status = proto.Exited
+	if a.quitQuestion() != nil {
+		t.Error("asked to quit for a pane that exited")
+	}
+	a.st.Sessions[0].Panes[1].Status = proto.Working
+	a.set.ConfirmClose = false
+	if a.quitQuestion() != nil {
+		t.Error("asked to quit with confirm-close off")
 	}
 }
 
@@ -545,7 +529,7 @@ func TestFindBar(t *testing.T) {
 	a.terms["a"] = &termEntry{term: term}
 	tt := ui.NewTester(a.view, 1100, 640)
 	tt.Frame()
-	a.run("find.open", nil)
+	a.run("find.open")
 	tt.Frame()
 	tt.Type("ERROR")
 	for range 50 {
@@ -582,7 +566,7 @@ func TestFindBar(t *testing.T) {
 	if a.find.pane != "" || tt.HasText("3 of 4") || term.SearchStatus().Text != "" {
 		t.Errorf("Escape left the bar open or the search on: %+v; texts %q", term.SearchStatus(), tt.Texts())
 	}
-	a.run("find.next", nil)
+	a.run("find.next")
 	tt.Frame()
 	tt.Frame()
 	if a.find.pane != "a" || a.find.query != "ERROR" || term.SearchStatus().Text != "ERROR" {
@@ -677,86 +661,6 @@ func TestNestedSplitKeys(t *testing.T) {
 		if !tt.HasText(title) {
 			t.Errorf("no pane %s; texts %q", title, tt.Texts())
 		}
-	}
-}
-
-// A browser pane shows a toolbar over its page, as its header, with an
-// address bar that a blank page asks to type in and Open Location gives
-// the keyboard; it attaches no terminal.
-func TestBrowserPane(t *testing.T) {
-	a := testApp(t)
-	s := &a.st.Sessions[0]
-	s.Panes[1] = proto.Pane{ID: "b", Dir: "/tmp", URL: proto.BlankURL, Status: proto.Idle, Progress: -1}
-	tt := ui.NewTester(a.view, 1100, 640)
-	tt.Frame()
-	tt.Frame()
-	for _, text := range []string{locales.BrowserBlank()} {
-		if !tt.HasText(text) {
-			t.Errorf("no %q; texts %q", text, tt.Texts())
-		}
-	}
-	if a.terms["b"] != nil {
-		t.Error("a browser pane attached a terminal")
-	}
-	e := a.webs["b"]
-	if e == nil {
-		t.Fatal("no browser for pane b")
-	}
-	// A blank page's address bar takes the keyboard: what is typed there
-	// goes to the page, as a URL.
-	tt.Type("localhost:5173")
-	tt.Frame()
-	if e.address != "localhost:5173" {
-		t.Errorf("typed %q into the address bar", e.address)
-	}
-	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
-	if e.url != "http://localhost:5173" {
-		t.Errorf("went to %q", e.url)
-	}
-
-	// Its toolbar is its header: no title over it, page's or other.
-	s = &a.st.Sessions[0]
-	s.Panes[1].Title = "Vite App"
-	tt.Frame()
-	if tt.HasText("Vite App") || tt.HasText("browser") || !tt.HasText(locales.BrowserAddress()) {
-		t.Errorf("a browser pane shows a title bar; texts %q", tt.Texts())
-	}
-	// Open Location gives the browser's address bar the keyboard, with
-	// what it holds to type over.
-	a.setFocus(s, "b")
-	a.run("browser.address", nil)
-	tt.Frame()
-	tt.Type("kero.sh")
-	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
-	if e.url != "https://kero.sh" {
-		t.Errorf("Open Location went to %q", e.url)
-	}
-	shot(t, tt, "browser")
-}
-
-// An address typed in the palette opens in a browser, first of what it
-// finds; words find the browser's actions, but open nothing.
-func TestPaletteOpensAddress(t *testing.T) {
-	a := testApp(t)
-	tt := ui.NewTester(a.view, 1100, 640)
-	a.openPalette()
-	tt.Frame()
-	tt.Type("localhost:5173")
-	tt.Frame()
-	// The palette's rows follow its label.
-	texts := tt.Texts()
-	rows := texts[slices.Index(texts, locales.PaletteLabel())+1:]
-	if len(rows) < 2 || rows[0] != locales.PaletteOpenInBrowser() || rows[1] != "http://localhost:5173" {
-		t.Fatalf("the address is not the first item; rows %q", rows)
-	}
-	a.pal.query = ""
-	tt.Frame()
-	tt.Type("web")
-	tt.Frame()
-	if tt.HasText(locales.PaletteOpenInBrowser()) || !tt.HasText(locales.ActionNewBrowser()) {
-		t.Errorf("words: texts %q", tt.Texts())
 	}
 }
 

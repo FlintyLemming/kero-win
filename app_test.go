@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -48,7 +47,7 @@ func TestSplitRightWithoutSessionStartsOne(t *testing.T) {
 	a.local().cl = cl
 	defer stop()
 
-	a.run("pane.split.right", nil)
+	a.run("pane.split.right")
 	select {
 	case got := <-calls:
 		if got != "create" {
@@ -61,7 +60,7 @@ func TestSplitRightWithoutSessionStartsOne(t *testing.T) {
 	a.st.Sessions = []proto.Session{{ID: "s1"}}
 	a.selected = "s1"
 	a.focus["s1"] = "a"
-	a.run("pane.split.right", nil)
+	a.run("pane.split.right")
 	select {
 	case got := <-calls:
 		if got != "split" {
@@ -72,23 +71,15 @@ func TestSplitRightWithoutSessionStartsOne(t *testing.T) {
 	}
 }
 
-// projectClient speaks the real control protocol without starting the user's daemon.
+// projectClient speaks the real control protocol to handle, in place of
+// the session engine.
 func projectClient(t *testing.T, handle func(string, json.RawMessage) (any, error)) (*client.Client, func()) {
 	t.Helper()
 	t.Setenv("KERO_HOME", t.TempDir())
-	t.Setenv("KERO_SOCKET", "")
-	listener, err := net.Listen("unix", proto.SocketPath())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { listener.Close() })
+	here, conn := net.Pipe()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		conn, err := listener.Accept()
-		if err != nil {
-			return
-		}
 		defer conn.Close()
 		dec, enc := json.NewDecoder(conn), json.NewEncoder(conn)
 		var hello proto.Hello
@@ -107,9 +98,7 @@ func projectClient(t *testing.T, handle func(string, json.RawMessage) (any, erro
 				Params json.RawMessage `json:"params"`
 			}
 			if err := dec.Decode(&req); err != nil {
-				// A client gone with an answer unread resets the
-				// connection, which is no more an error than EOF.
-				if !errors.Is(err, io.EOF) && !errors.Is(err, net.ErrClosed) && !errors.Is(err, syscall.ECONNRESET) {
+				if !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrClosedPipe) {
 					t.Error(err)
 				}
 				return
@@ -124,14 +113,19 @@ func projectClient(t *testing.T, handle func(string, json.RawMessage) (any, erro
 			}
 		}
 	}()
-	cl, err := client.Connect(true)
+	cl, err := client.ConnectVia(connDialer{here})
 	if err != nil {
 		t.Fatal(err)
 	}
-	stop := sync.OnceFunc(func() { cl.Close(); listener.Close(); <-done })
+	stop := sync.OnceFunc(func() { cl.Close(); <-done })
 	t.Cleanup(stop)
 	return cl, stop
 }
+
+// connDialer dials a connection made already.
+type connDialer struct{ conn net.Conn }
+
+func (d connDialer) Dial() (net.Conn, error) { return d.conn, nil }
 
 func TestOpenProjectDirectories(t *testing.T) {
 	a := testApp(t)
@@ -177,48 +171,10 @@ func TestOpenProjectDirectories(t *testing.T) {
 		}
 	})
 	a.local().cl = cl
-	a.openProjectDirs(a.local(), cl, []string{first, invalid, alias, "", "relative", "file:///tmp/project", failed, packaged, second}, true)
+	a.openProjectDirs(cl, []string{first, invalid, alias, "", "relative", "file:///tmp/project", failed, packaged, second})
 	stop()
 	if want := []string{first, second}; !slices.Equal(opened, want) {
 		t.Errorf("sessions opened in %q, want %q", opened, want)
-	}
-}
-
-func TestOpenProjectRemotePaths(t *testing.T) {
-	for _, dir := range []string{`C:\Projects\日本語 project`, `/srv/project`} {
-		t.Run(dir, func(t *testing.T) {
-			a := testApp(t)
-			var opened []string
-			cl, stop := projectClient(t, func(method string, raw json.RawMessage) (any, error) {
-				switch method {
-				case "project.create":
-					var p proto.ProjectParams
-					if err := json.Unmarshal(raw, &p); err != nil {
-						return nil, err
-					}
-					if p.Dir != dir {
-						t.Errorf("remote directory = %q, want %q", p.Dir, dir)
-					}
-					return proto.Project{ID: "remote-project", Dir: p.Dir}, nil
-				case "create":
-					var p proto.CreateParams
-					if err := json.Unmarshal(raw, &p); err != nil {
-						return nil, err
-					}
-					opened = append(opened, p.Dir)
-					return proto.Session{ID: "remote-session", Project: p.Project, Dir: p.Dir}, nil
-				default:
-					return nil, errors.New("unexpected method")
-				}
-			})
-			h := &host{name: "remote", cl: cl, conn: connReady}
-			a.hosts = append(a.hosts, h)
-			a.openProjectDirs(h, cl, []string{dir}, false)
-			stop()
-			if !slices.Equal(opened, []string{dir}) {
-				t.Errorf("remote sessions opened in %q, want [%q]", opened, dir)
-			}
-		})
 	}
 }
 

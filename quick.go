@@ -21,9 +21,8 @@ import (
 // shortcut is pressed, over every app, full-screen ones included, and goes
 // back up as it is pressed again or as the user goes elsewhere, as
 // Ghostty's quick terminal and Quake's console do. It shows a session of
-// this machine's kerod, as the window does, so that it keeps running as it
-// hides, as Kero quits and as it updates; the sidebar lists it with the
-// others.
+// the session engine, as the window does, so that it keeps running as it
+// hides; the sidebar lists it with the others.
 
 const (
 	quickAction = "quickTerminal.toggle"
@@ -85,13 +84,7 @@ func (a *App) toggleQuick() {
 
 // quickSession returns the session the quick terminal shows, nil while it
 // has none: kerod lost it, or the user closed it.
-func (a *App) quickSession() *proto.Session {
-	s := a.session(a.prefs.QuickSession)
-	if s == nil || a.hostOf(s.ID) != a.local() {
-		return nil
-	}
-	return s
-}
+func (a *App) quickSession() *proto.Session { return a.session(a.prefs.QuickSession) }
 
 // showQuick drops the quick terminal down on the display with the pointer,
 // starting its session first if it has none.
@@ -212,7 +205,7 @@ func (a *App) attachQuick() {
 					q.err = err.Error()
 					return
 				}
-				a.addPending(h, s)
+				a.addPending(s)
 				a.prefs.QuickSession = s.ID
 				a.savePrefs()
 				a.attachQuick()
@@ -222,7 +215,7 @@ func (a *App) attachQuick() {
 		return
 	}
 	p := s.FocusPane()
-	if p == nil || p.Browser() {
+	if p == nil {
 		return
 	}
 	if q.e != nil && q.pane == p.ID && q.e.err == "" {

@@ -20,9 +20,7 @@ import (
 
 // pane is a shell the daemon keeps running in a pseudo-terminal, with a
 // terminal emulator of its own (libghostty-vt, headless) that keeps its
-// screen and scrollback for the clients that attach later; or a browser
-// (info.URL), which the app shows: it has neither, only its place in its
-// session and the page the app last told.
+// screen and scrollback for the clients that attach later.
 type pane struct {
 	d     *Daemon
 	sid   string // the session's it belongs to
@@ -108,9 +106,6 @@ func (h *headless) Close() error {
 func newPane(d *Daemon, sid string, info proto.Pane) (*pane, error) {
 	s := &pane{d: d, sid: sid, info: info, clients: map[*attachment]struct{}{}, changed: make(chan struct{})}
 	s.info.Progress = -1
-	if s.info.Browser() {
-		return s, nil
-	}
 	if s.info.Cols <= 0 || s.info.Rows <= 0 {
 		s.info.Cols, s.info.Rows = 120, 36
 	}
@@ -142,14 +137,11 @@ func (s *pane) start(command []string, env []string) error {
 	spec := resolveShell(s.shell)
 	shell := spec.exe
 	name := spec.name
-	bin, zdot := "", ""
-	if spec.wsl == "" {
-		bin = s.d.binFirst()
-		if name == "zsh" {
-			zdot = s.d.zshDir()
-		}
+	zdot := ""
+	if spec.wsl == "" && name == "zsh" {
+		zdot = s.d.zshDir()
 	}
-	args := shellSpecArgs(spec, bin, zdot, command)
+	args := shellSpecArgs(spec, zdot, command)
 	if zdot != "" {
 		env = append(env[:len(env):len(env)], zshEnv(zdot)...)
 	}
@@ -234,8 +226,8 @@ func (s *pane) onTitle(title string) {
 
 // onNotify takes a program's desktop notification (OSC 9, 777, 99),
 // which tells nothing of its status: a program that needs the user says
-// so with "kero report blocked" or "kero notify". It goes on to the app
-// as it is. s.mu is held.
+// so with a status report (OSC 7501). It goes on to the app as it is.
+// s.mu is held.
 func (s *pane) onNotify(title, body string) {
 	title, body = strings.TrimSpace(title), strings.TrimSpace(body)
 	if body == "" {
@@ -245,31 +237,6 @@ func (s *pane) onNotify(title, body string) {
 		return
 	}
 	go s.d.notice(proto.Notice{Session: s.sid, Pane: s.info.ID, Title: title, Body: body})
-}
-
-// flag marks the pane as needing the user, as "kero notify" asks; s.mu
-// is held.
-func (s *pane) flag(title, body string) {
-	msg := strings.TrimSpace(body)
-	if msg == "" {
-		msg = strings.TrimSpace(title)
-	}
-	s.needsUser(msg)
-}
-
-// needsUser marks the session waiting for the user; s.mu is held.
-func (s *pane) needsUser(msg string) {
-	if s.info.Status == proto.Exited || s.declared() {
-		return
-	}
-	s.setStatus(proto.Waiting)
-	if msg != "" {
-		s.info.Message = msg
-	}
-	if !s.viewed() {
-		s.info.Unread = true
-	}
-	s.d.changed()
 }
 
 func (s *pane) viewed() bool { return s.d.viewedID() == s.sid }
@@ -422,23 +389,6 @@ func (s *pane) input(p []byte) {
 	}
 }
 
-// setPage keeps the page a browser pane shows, as the app told it.
-func (s *pane) setPage(url, title string) error {
-	s.mu.Lock()
-	if !s.info.Browser() {
-		s.mu.Unlock()
-		return fmt.Errorf("pane %s is no browser", s.info.ID)
-	}
-	changed := s.info.URL != url || s.info.Title != title
-	s.info.URL, s.info.Title = url, title
-	s.mu.Unlock()
-	if changed {
-		s.d.save()
-		s.d.changed()
-	}
-	return nil
-}
-
 // useTheme gives the panes, and those to come, a client's colors, which
 // programs asking about them get: Copilot CLI drew its input box dark on
 // a light background, as kerod's terminals answered with a dark theme.
@@ -480,11 +430,10 @@ func (s *pane) ask(c *attachment, cols, rows, cellW, cellH int) {
 }
 
 // claim gives the pane's size to the client the user is in, typing in it
-// or showing it as they use the machine (proto.FrameClaim): the pane takes
-// the size it asked for last, and the sizes others ask for wait until
-// they claim it again. A pane has one size, and a layout synced from the
-// app the user is in resizes another machine's app's panes too, whose
-// sizes would take it.
+// or showing it (proto.FrameClaim): the pane takes the size it asked for
+// last, and the sizes others ask for wait until they claim it again. A
+// pane has one size, and the window and the quick terminal may both show
+// it, whose sizes would take it in turn.
 func (s *pane) claim(c *attachment) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -742,7 +691,7 @@ func (s *pane) detach(c *attachment) {
 		s.claimer = nil
 	}
 	// The client left, the user's of those left takes the pane, as one
-	// left on another machine would show it cut off at the gone one's.
+	// left would show it cut off at the gone one's.
 	s.fit()
 	s.mu.Unlock()
 }
@@ -758,31 +707,6 @@ func (s *pane) history(force bool) []byte {
 	}
 	s.dirty = false
 	return s.term.History()
-}
-
-// readText returns the session's text: the screen, or with scrollback; a
-// browser's is its page's title and URL.
-func (s *pane) readText(scrollback bool, lines int) string {
-	s.mu.Lock()
-	if s.term == nil {
-		text := strings.TrimSpace(s.info.Title + "\n" + s.info.URL)
-		s.mu.Unlock()
-		return text + "\n"
-	}
-	text := s.term.Text()
-	rows := s.info.Rows
-	s.mu.Unlock()
-	all := strings.Split(strings.TrimRight(text, "\n "), "\n")
-	if !scrollback && lines <= 0 {
-		lines = rows
-	}
-	if lines > 0 && len(all) > lines {
-		all = all[len(all)-lines:]
-	}
-	for i, l := range all {
-		all[i] = strings.TrimRight(l, " ")
-	}
-	return strings.Join(all, "\n") + "\n"
 }
 
 // attachment is a client attached to a session: its frames go out in

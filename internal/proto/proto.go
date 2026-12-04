@@ -1,11 +1,12 @@
-// Package proto is the wire protocol between kerod, the daemon that owns
-// every session's pseudo-terminal, and its clients: the app and the kero
-// CLI.
+// Package proto is the wire protocol between the session engine (the
+// daemon, once kerod, a process of its own), which owns every session's
+// pseudo-terminal, and the app, which runs it and speaks to it over
+// connections in memory.
 //
-// A client connects to the daemon's Unix socket and sends one JSON line,
-// a Hello. A control connection then exchanges JSON lines: requests,
-// their responses, and, once subscribed, events. An attach connection
-// streams one session's terminal as binary frames (see frame.go).
+// A client opens a connection and sends one JSON line, a Hello. A
+// control connection then exchanges JSON lines: requests, their
+// responses, and, once subscribed, events. An attach connection streams
+// one session's terminal as binary frames (see frame.go).
 package proto
 
 import (
@@ -15,15 +16,14 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo"
 )
 
 // Version changes whenever the protocol changes in a way the other side
-// can't ignore: a client refuses a daemon of another version, which it
-// offers to restart. A new optional field, which the other side leaves
-// out or skips, doesn't change it.
+// can't ignore: a client refuses a daemon of another version. A new
+// optional field, which the other side leaves out or skips, doesn't
+// change it.
 const Version = 3
 
 // Hello opens a connection.
@@ -34,27 +34,14 @@ type Hello struct {
 	Session string `json:"session,omitempty"`
 	Cols    int    `json:"cols,omitempty"`
 	Rows    int    `json:"rows,omitempty"`
-	// Who connects, which `kero __bridge` adds to the Hello of a remote
-	// client's stream, for `kero clients`: the SSH client's address, how it
-	// came (ssh, wsl), and what the client said it is (MuxHello.Client).
-	Peer   string `json:"peer,omitempty"`
-	Via    string `json:"via,omitempty"`
-	Client string `json:"client,omitempty"`
 }
 
 // Welcome answers a Hello.
 type Welcome struct {
-	Version int   `json:"version"`
-	PID     int   `json:"pid"`
-	Started int64 `json:"started"` // unix ms
-	// App is the version of Kero that kerod runs (App.Version): after an
-	// update it is the version before, until kerod restarts.
-	App string `json:"app,omitempty"`
-	// Build fingerprints the code kerod runs (build.Daemon): an update
-	// that leaves it as it was needs no restart. An earlier kerod, or the
-	// server build's, tells none.
-	Build string `json:"build,omitempty"`
-	Error string `json:"error,omitempty"`
+	Version int    `json:"version"`
+	PID     int    `json:"pid"`
+	Started int64  `json:"started"` // unix ms
+	Error   string `json:"error,omitempty"`
 	// Attach only: the size of the snapshot that follows.
 	Cols int `json:"cols,omitempty"`
 	Rows int `json:"rows,omitempty"`
@@ -74,19 +61,10 @@ type Message struct {
 	Result any    `json:"result,omitempty"`
 	Error  string `json:"error,omitempty"`
 
-	Event string `json:"event,omitempty"` // "state", "select", "action", "notice", "browser"
+	Event string `json:"event,omitempty"` // "state", "notice"
 	State *State `json:"state,omitempty"`
-	// Select asks the app to show a session ("kero focus").
-	Select string `json:"select,omitempty"`
-	// Action asks the app to run one of its actions ("kero do"), with
-	// Args, when the user allows Remote Control.
-	Action string            `json:"action,omitempty"`
-	Args   map[string]string `json:"args,omitempty"`
 	// Notice is a program's desktop notification, to show as it is.
 	Notice *Notice `json:"notice,omitempty"`
-	// Browser asks the app to do something on a browser pane's page
-	// ("kero browser"), which it answers with browser.answer.
-	Browser *BrowserRequest `json:"browser,omitempty"`
 }
 
 // Notice is a desktop notification a program in a session sent.
@@ -149,7 +127,7 @@ type Project struct {
 	Shell   string `json:"shell,omitempty"`
 }
 
-// ShellOption describes one shell profile available on a host.
+// ShellOption describes one shell profile available on this machine.
 type ShellOption struct {
 	ID   string `json:"id"`             // stable identifier persisted on a project (e.g. "pwsh", "powershell", "cmd", "wsl:Ubuntu", or a path)
 	Name string `json:"name"`           // display name shown to the user (e.g. "PowerShell", "Windows PowerShell", "Ubuntu")
@@ -164,15 +142,11 @@ type HostShells struct {
 }
 
 // Pane is a terminal the daemon keeps running: a shell in a
-// pseudo-terminal, one of a session's; or, with a URL, a browser, which
-// the app shows and the daemon only keeps the place and page of.
+// pseudo-terminal, one of a session's.
 type Pane struct {
-	ID    string `json:"id"`
-	Title string `json:"title,omitempty"` // set by the program (OSC 0/2), or the page
-	// URL is the page a browser pane shows, as the app last told: set,
-	// the pane runs no shell.
-	URL     string   `json:"url,omitempty"`
-	Dir     string   `json:"dir,omitempty"` // the shell's working directory
+	ID      string   `json:"id"`
+	Title   string   `json:"title,omitempty"` // set by the program (OSC 0/2)
+	Dir     string   `json:"dir,omitempty"`   // the shell's working directory
 	Command []string `json:"command,omitempty"`
 	// Process is the foreground program, "" while the shell is.
 	Process string `json:"process,omitempty"`
@@ -209,8 +183,8 @@ type Pane struct {
 	// CommandExit is the exit status of the command the pane started
 	// with, once it ended and the pane went on with its shell.
 	CommandExit *int `json:"commandExit,omitempty"`
-	// Restored: the daemon restarted (as after a reboot) and this pane's
-	// shell was started again in its directory, under its old scrollback.
+	// Restored: Kero opened again, and this pane's shell was started
+	// again in its directory, under its old scrollback.
 	Restored bool `json:"restored,omitempty"`
 	Cols     int  `json:"cols"`
 	Rows     int  `json:"rows"`
@@ -342,15 +316,6 @@ func Lead(panes []Pane, focus string) int {
 // foreground set, else the program, else the shell, else its directory's
 // name.
 func (p *Pane) PaneName() string {
-	if p.Browser() {
-		if t := strings.TrimSpace(p.Title); t != "" {
-			return t
-		}
-		if p.URL == BlankURL {
-			return "browser"
-		}
-		return URLHost(p.URL)
-	}
 	if p.Process != "" {
 		if t := CleanTitle(p.Title); t != "" && !looksLikePath(t) {
 			return t
@@ -368,9 +333,6 @@ func (p *Pane) PaneName() string {
 	}
 	return "shell"
 }
-
-// Browser reports whether the pane is a browser's, not a terminal's.
-func (p *Pane) Browser() bool { return p.URL != "" }
 
 // WorkDir is where the pane works: the foreground program's directory,
 // else the shell's.
@@ -416,11 +378,6 @@ func (s *Session) DisplayName(from string) string {
 			return t
 		}
 	}
-	// A session of browsers alone goes by its page: beside a terminal,
-	// a browser names it no more than a shell does.
-	if p.Browser() && !s.hasTerminal() {
-		return p.PaneName()
-	}
 	if p.Dir != "" {
 		if p.Dir == Home() {
 			return "~"
@@ -428,15 +385,6 @@ func (s *Session) DisplayName(from string) string {
 		return DirName(p.Dir)
 	}
 	return "shell"
-}
-
-func (s *Session) hasTerminal() bool {
-	for i := range s.Panes {
-		if !s.Panes[i].Browser() {
-			return true
-		}
-	}
-	return false
 }
 
 // CleanTitle strips the status glyphs programs put before their titles:
@@ -557,8 +505,8 @@ func Home() string {
 }
 
 // Name names kero's directories: "kero", or "kero-dev" for a development
-// build, so that it runs a daemon, sessions and settings of its own beside
-// the installed Kero.
+// build, so that it runs sessions and settings of its own beside the
+// installed Kero.
 func Name() string {
 	if mygo.IsDev() {
 		return "kero-dev"
@@ -568,8 +516,7 @@ func Name() string {
 
 // Dir returns kero's directory: $KERO_HOME, else
 // ~/Library/Application Support/kero (~/.config/kero on Linux,
-// %AppData%\kero on Windows), of Name. The app, the daemon and the CLI of
-// a build share it.
+// %AppData%\kero on Windows), of Name.
 func Dir() string {
 	if d := os.Getenv("KERO_HOME"); d != "" {
 		return d
@@ -581,8 +528,9 @@ func Dir() string {
 	return filepath.Join(base, Name())
 }
 
-// SocketPath returns the daemon's socket: $KERO_SOCKET, else kerod.sock in
-// Dir.
+// SocketPath returns the socket of the kerod of an earlier Kero, which
+// ran the sessions in a process of its own: $KERO_SOCKET, else kerod.sock
+// in Dir.
 func SocketPath() string {
 	if s := os.Getenv("KERO_SOCKET"); s != "" {
 		return s
@@ -602,43 +550,9 @@ func SocketPath() string {
 	return p
 }
 
-// StopEvent names the event that asks the daemon of a pid to stop on
+// StopEvent names the event that asks the kerod of a pid to stop on
 // Windows, where it has no signals.
 func StopEvent(pid int) string { return fmt.Sprintf(`Local\kerod-stop-%d`, pid) }
-
-// Ago writes how long ago a time was, as the sidebar shows it: "now",
-// "4m", "2h", "3d".
-func Ago(ms int64, now time.Time) string {
-	if ms == 0 {
-		return ""
-	}
-	d := now.Sub(time.UnixMilli(ms))
-	switch {
-	case d < time.Minute:
-		return "now"
-	case d < time.Hour:
-		return itoa(int(d/time.Minute)) + "m"
-	case d < 24*time.Hour:
-		return itoa(int(d/time.Hour)) + "h"
-	case d < 7*24*time.Hour:
-		return itoa(int(d/(24*time.Hour))) + "d"
-	}
-	return itoa(int(d/(7*24*time.Hour))) + "w"
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var b [20]byte
-	i := len(b)
-	for n > 0 {
-		i--
-		b[i] = byte('0' + n%10)
-		n /= 10
-	}
-	return string(b[i:])
-}
 
 // Params of the control methods.
 type (
@@ -659,12 +573,10 @@ type (
 		Env     []string `json:"env,omitempty"`
 		// NoDefaults skips the project's default folder, command, and shell
 		// fallbacks when creating a session.
-		NoDefaults bool `json:"noDefaults,omitempty"`
-		// URL makes a browser pane showing it, instead of a shell.
-		URL   string `json:"url,omitempty"`
-		After string `json:"after,omitempty"` // put it after this session
-		Cols  int    `json:"cols,omitempty"`
-		Rows  int    `json:"rows,omitempty"`
+		NoDefaults bool   `json:"noDefaults,omitempty"`
+		After      string `json:"after,omitempty"` // put it after this session
+		Cols       int    `json:"cols,omitempty"`
+		Rows       int    `json:"rows,omitempty"`
 		// Worktree starts the session in a linked git worktree of its own
 		// of Dir's repository, on a new branch of this name from Base: the
 		// repository's default branch when "", "HEAD" for Dir's. An
@@ -703,21 +615,8 @@ type (
 		Project string `json:"project,omitempty"`
 		Index   int    `json:"index"` // within the project; -1 last
 	}
-	SendParams struct {
-		ID   string `json:"id"`
-		Data string `json:"data"`
-	}
-	ReadParams struct {
-		ID         string `json:"id"`
-		Scrollback bool   `json:"scrollback,omitempty"`
-		Lines      int    `json:"lines,omitempty"`
-	}
 	ViewParams struct {
 		ID string `json:"id"` // "" when no window shows a session
-	}
-	DoParams struct {
-		Action string            `json:"action"`
-		Args   map[string]string `json:"args,omitempty"`
 	}
 	FocusParams struct {
 		Session string `json:"session"`
@@ -726,96 +625,6 @@ type (
 	LayoutParams struct {
 		Session string  `json:"session"`
 		Layout  *Layout `json:"layout"`
-	}
-	// PageParams tell the page a browser pane shows, as the app's user
-	// went to it (pane.page).
-	PageParams struct {
-		ID    string `json:"id"`
-		URL   string `json:"url"`
-		Title string `json:"title,omitempty"`
-	}
-	// BrowserParams ask a browser pane's page to do something (browser),
-	// which the app showing it does.
-	BrowserParams struct {
-		ID string `json:"id"`
-		// Op is what to do: open, back, forward, reload, text, html,
-		// snapshot, click, type, wait, eval, screenshot or cookies.
-		Op       string `json:"op"`
-		Selector string `json:"selector,omitempty"`
-		// Ref names the element a snapshot gave a ref, in place of a
-		// selector.
-		Ref string `json:"ref,omitempty"`
-		// Text is the URL to open, the text to type or wait for, the
-		// script to evaluate, or what to do with cookies: save or load.
-		Text  string `json:"text,omitempty"`
-		Enter bool   `json:"enter,omitempty"` // press Enter after typing
-		// Domain keeps the cookies saved to those of a domain and its
-		// subdomains.
-		Domain string `json:"domain,omitempty"`
-		// Cookies are the cookies to load.
-		Cookies []Cookie `json:"cookies,omitempty"`
-		// Timeout is how long to wait for the element, or the page to
-		// load, in ms: 0 for the app's default.
-		Timeout int64 `json:"timeout,omitempty"`
-	}
-	// BrowserRequest is a browser call as kerod hands it to the app: Req
-	// is what the app answers it by, and Pane the browser pane's id.
-	BrowserRequest struct {
-		Req  int64  `json:"req"`
-		Pane string `json:"pane"`
-		BrowserParams
-	}
-	// BrowserResult is what the page answered: text for text, html,
-	// snapshot and eval, an image for screenshot, the cookies saved.
-	BrowserResult struct {
-		Text    string   `json:"text,omitempty"`
-		PNG     []byte   `json:"png,omitempty"`
-		Cookies []Cookie `json:"cookies,omitempty"`
-	}
-	// Cookie is a cookie of the browser panes' pages, in the shape of
-	// Playwright's storage state.
-	Cookie struct {
-		Name  string `json:"name"`
-		Value string `json:"value"`
-		// Domain is the host the cookie goes to, or with a leading dot,
-		// the domain whose subdomains get it too.
-		Domain string `json:"domain"`
-		Path   string `json:"path"`
-		// Expires is when the cookie expires, in Unix seconds: -1 for one
-		// that lasts until the app quits.
-		Expires  float64 `json:"expires"`
-		HTTPOnly bool    `json:"httpOnly"`
-		Secure   bool    `json:"secure"`
-		SameSite string  `json:"sameSite"` // Strict, Lax or None
-	}
-	// BrowserAnswer answers a BrowserRequest (browser.answer): a result,
-	// or why there is none.
-	BrowserAnswer struct {
-		Req    int64          `json:"req"`
-		Result *BrowserResult `json:"result,omitempty"`
-		Error  string         `json:"error,omitempty"`
-	}
-	NotifyParams struct {
-		ID    string `json:"id"`
-		Title string `json:"title,omitempty"`
-		Body  string `json:"body,omitempty"`
-	}
-	WaitParams struct {
-		ID string `json:"id"`
-		// Status waits for one of these; empty waits for the session to
-		// stop working: idle, waiting or exited.
-		Status []Status `json:"status,omitempty"`
-		// Exit waits instead for the command the pane started with to
-		// end (CommandExit), or for its shell to.
-		Exit    bool  `json:"exit,omitempty"`
-		Timeout int64 `json:"timeout,omitempty"` // ms; 0 waits as long as it takes
-	}
-	// ReportParams carry a program's status report to pane ID, as the
-	// body of an OSC 7501 after "7501;": kero report sends it so when it
-	// has no terminal to write it to.
-	ReportParams struct {
-		ID     string `json:"id"`
-		Report string `json:"report"`
 	}
 	ProjectParams struct {
 		ID      string `json:"id,omitempty"`
@@ -827,9 +636,6 @@ type (
 	MoveProjectParams struct {
 		ID    string `json:"id"`
 		Index int    `json:"index"`
-	}
-	ReadResult struct {
-		Text string `json:"text"`
 	}
 
 	// GitParams ask about a pane's worktree, since a base: "head" or

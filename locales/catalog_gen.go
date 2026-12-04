@@ -46,16 +46,6 @@ func (msgs Messages) ActionSettings() string {
 	return Catalog.Format(msgs.locale, "actionSettings", nil)
 }
 
-// ActionInstallCli says "Install Command Line Tool…"
-// in the language the app shows.
-func ActionInstallCli() string { return In(i18n.Locale()).ActionInstallCli() }
-
-// ActionInstallCli says "Install Command Line Tool…"
-// in the language of msgs.
-func (msgs Messages) ActionInstallCli() string {
-	return Catalog.Format(msgs.locale, "actionInstallCli", nil)
-}
-
 // ActionQuitAll says "Quit and End All Sessions…"
 // in the language the app shows.
 func ActionQuitAll() string { return In(i18n.Locale()).ActionQuitAll() }
@@ -214,26 +204,6 @@ func ActionSplitDown() string { return In(i18n.Locale()).ActionSplitDown() }
 // in the language of msgs.
 func (msgs Messages) ActionSplitDown() string {
 	return Catalog.Format(msgs.locale, "actionSplitDown", nil)
-}
-
-// ActionNewBrowser says "New Browser Pane"
-// in the language the app shows.
-func ActionNewBrowser() string { return In(i18n.Locale()).ActionNewBrowser() }
-
-// ActionNewBrowser says "New Browser Pane"
-// in the language of msgs.
-func (msgs Messages) ActionNewBrowser() string {
-	return Catalog.Format(msgs.locale, "actionNewBrowser", nil)
-}
-
-// ActionOpenLocation says "Open Location…"
-// in the language the app shows.
-func ActionOpenLocation() string { return In(i18n.Locale()).ActionOpenLocation() }
-
-// ActionOpenLocation says "Open Location…"
-// in the language of msgs.
-func (msgs Messages) ActionOpenLocation() string {
-	return Catalog.Format(msgs.locale, "actionOpenLocation", nil)
 }
 
 // ActionZoomPane says "Zoom Pane"
@@ -416,16 +386,6 @@ func (msgs Messages) MenuQuit() string {
 	return Catalog.Format(msgs.locale, "menuQuit", nil)
 }
 
-// MenuQuitTip says "Sessions keep running"
-// in the language the app shows.
-func MenuQuitTip() string { return In(i18n.Locale()).MenuQuitTip() }
-
-// MenuQuitTip says "Sessions keep running"
-// in the language of msgs.
-func (msgs Messages) MenuQuitTip() string {
-	return Catalog.Format(msgs.locale, "menuQuitTip", nil)
-}
-
 // MenuSession says "Session"
 // in the language the app shows.
 func MenuSession() string { return In(i18n.Locale()).MenuSession() }
@@ -526,16 +486,6 @@ func (msgs Messages) CommonRestart() string {
 	return Catalog.Format(msgs.locale, "commonRestart", nil)
 }
 
-// CommonRestartService says "Restart Service"
-// in the language the app shows.
-func CommonRestartService() string { return In(i18n.Locale()).CommonRestartService() }
-
-// CommonRestartService says "Restart Service"
-// in the language of msgs.
-func (msgs Messages) CommonRestartService() string {
-	return Catalog.Format(msgs.locale, "commonRestartService", nil)
-}
-
 // CommonTryAgain says "Try Again"
 // in the language the app shows.
 func CommonTryAgain() string { return In(i18n.Locale()).CommonTryAgain() }
@@ -624,36 +574,6 @@ func CommonAdd() string { return In(i18n.Locale()).CommonAdd() }
 // in the language of msgs.
 func (msgs Messages) CommonAdd() string {
 	return Catalog.Format(msgs.locale, "commonAdd", nil)
-}
-
-// CommonInstall says "Install"
-// in the language the app shows.
-func CommonInstall() string { return In(i18n.Locale()).CommonInstall() }
-
-// CommonInstall says "Install"
-// in the language of msgs.
-func (msgs Messages) CommonInstall() string {
-	return Catalog.Format(msgs.locale, "commonInstall", nil)
-}
-
-// CommonReinstall says "Reinstall"
-// in the language the app shows.
-func CommonReinstall() string { return In(i18n.Locale()).CommonReinstall() }
-
-// CommonReinstall says "Reinstall"
-// in the language of msgs.
-func (msgs Messages) CommonReinstall() string {
-	return Catalog.Format(msgs.locale, "commonReinstall", nil)
-}
-
-// CommonUpdate says "Update"
-// in the language the app shows.
-func CommonUpdate() string { return In(i18n.Locale()).CommonUpdate() }
-
-// CommonUpdate says "Update"
-// in the language of msgs.
-func (msgs Messages) CommonUpdate() string {
-	return Catalog.Format(msgs.locale, "commonUpdate", nil)
 }
 
 // CloseTheMenu says "Close the menu"
@@ -832,36 +752,6 @@ func (msgs Messages) ToastNothingNeedsYou() string {
 	return Catalog.Format(msgs.locale, "toastNothingNeedsYou", nil)
 }
 
-// CliInstallFailed says "Couldn’t install the command line tool"
-// in the language the app shows.
-func CliInstallFailed() string { return In(i18n.Locale()).CliInstallFailed() }
-
-// CliInstallFailed says "Couldn’t install the command line tool"
-// in the language of msgs.
-func (msgs Messages) CliInstallFailed() string {
-	return Catalog.Format(msgs.locale, "cliInstallFailed", nil)
-}
-
-// CliInstalledIn says "Installed the kero command in {dir}"
-// in the language the app shows.
-func CliInstalledIn(dir string) string { return In(i18n.Locale()).CliInstalledIn(dir) }
-
-// CliInstalledIn says "Installed the kero command in {dir}"
-// in the language of msgs.
-func (msgs Messages) CliInstalledIn(dir string) string {
-	return Catalog.Format(msgs.locale, "cliInstalledIn", map[string]any{"dir": dir})
-}
-
-// CliAddedToPath says "Added the kero command to your PATH: new terminals have it"
-// in the language the app shows.
-func CliAddedToPath() string { return In(i18n.Locale()).CliAddedToPath() }
-
-// CliAddedToPath says "Added the kero command to your PATH: new terminals have it"
-// in the language of msgs.
-func (msgs Messages) CliAddedToPath() string {
-	return Catalog.Format(msgs.locale, "cliAddedToPath", nil)
-}
-
 // NotifyNeedsYouTitle says "{name} needs you"
 // in the language the app shows.
 func NotifyNeedsYouTitle(name string) string { return In(i18n.Locale()).NotifyNeedsYouTitle(name) }
@@ -1032,6 +922,26 @@ func (msgs Messages) ConfirmClosePaneDetail(process string) string {
 	return Catalog.Format(msgs.locale, "confirmClosePaneDetail", map[string]any{"process": process})
 }
 
+// ConfirmQuitTitle says "Quit Kero?"
+// in the language the app shows.
+func ConfirmQuitTitle() string { return In(i18n.Locale()).ConfirmQuitTitle() }
+
+// ConfirmQuitTitle says "Quit Kero?"
+// in the language of msgs.
+func (msgs Messages) ConfirmQuitTitle() string {
+	return Catalog.Format(msgs.locale, "confirmQuitTitle", nil)
+}
+
+// ConfirmQuitDetail says "{count, plural, one {A program is running in # session. Quitting Kero ends it.} other {Programs are running in # sess…"
+// in the language the app shows.
+func ConfirmQuitDetail(count int) string { return In(i18n.Locale()).ConfirmQuitDetail(count) }
+
+// ConfirmQuitDetail says "{count, plural, one {A program is running in # session. Quitting Kero ends it.} other {Programs are running in # sess…"
+// in the language of msgs.
+func (msgs Messages) ConfirmQuitDetail(count int) string {
+	return Catalog.Format(msgs.locale, "confirmQuitDetail", map[string]any{"count": count})
+}
+
 // ConfirmQuitAllTitle says "Quit and end all sessions?"
 // in the language the app shows.
 func ConfirmQuitAllTitle() string { return In(i18n.Locale()).ConfirmQuitAllTitle() }
@@ -1042,11 +952,11 @@ func (msgs Messages) ConfirmQuitAllTitle() string {
 	return Catalog.Format(msgs.locale, "confirmQuitAllTitle", nil)
 }
 
-// ConfirmQuitAllDetail says "{count, plural, one {Kero keeps sessions running when it quits. This ends the # session, with what runs in it.} other…"
+// ConfirmQuitAllDetail says "{count, plural, one {This ends the # session for good, with what runs in it: it doesn’t start again when Kero opens…"
 // in the language the app shows.
 func ConfirmQuitAllDetail(count int) string { return In(i18n.Locale()).ConfirmQuitAllDetail(count) }
 
-// ConfirmQuitAllDetail says "{count, plural, one {Kero keeps sessions running when it quits. This ends the # session, with what runs in it.} other…"
+// ConfirmQuitAllDetail says "{count, plural, one {This ends the # session for good, with what runs in it: it doesn’t start again when Kero opens…"
 // in the language of msgs.
 func (msgs Messages) ConfirmQuitAllDetail(count int) string {
 	return Catalog.Format(msgs.locale, "confirmQuitAllDetail", map[string]any{"count": count})
@@ -1060,58 +970,6 @@ func ConfirmQuitAllAction() string { return In(i18n.Locale()).ConfirmQuitAllActi
 // in the language of msgs.
 func (msgs Messages) ConfirmQuitAllAction() string {
 	return Catalog.Format(msgs.locale, "confirmQuitAllAction", nil)
-}
-
-// ConfirmRestartServiceTitle says "Restart the background service?"
-// in the language the app shows.
-func ConfirmRestartServiceTitle() string { return In(i18n.Locale()).ConfirmRestartServiceTitle() }
-
-// ConfirmRestartServiceTitle says "Restart the background service?"
-// in the language of msgs.
-func (msgs Messages) ConfirmRestartServiceTitle() string {
-	return Catalog.Format(msgs.locale, "confirmRestartServiceTitle", nil)
-}
-
-// RestartEarlierVersion says "an earlier version"
-// in the language the app shows.
-func RestartEarlierVersion() string { return In(i18n.Locale()).RestartEarlierVersion() }
-
-// RestartEarlierVersion says "an earlier version"
-// in the language of msgs.
-func (msgs Messages) RestartEarlierVersion() string {
-	return Catalog.Format(msgs.locale, "restartEarlierVersion", nil)
-}
-
-// RestartRunning says "{count, plural, one {A program is running in # session} other {Programs are running in # sessions}}"
-// in the language the app shows.
-func RestartRunning(count int) string { return In(i18n.Locale()).RestartRunning(count) }
-
-// RestartRunning says "{count, plural, one {A program is running in # session} other {Programs are running in # sessions}}"
-// in the language of msgs.
-func (msgs Messages) RestartRunning(count int) string {
-	return Catalog.Format(msgs.locale, "restartRunning", map[string]any{"count": count})
-}
-
-// RestartStaleDetail says "The service that runs your sessions is still Kero {was}, and this is Kero {version}. {running}: restarting ends them,…"
-// in the language the app shows.
-func RestartStaleDetail(was string, version string, running string) string {
-	return In(i18n.Locale()).RestartStaleDetail(was, version, running)
-}
-
-// RestartStaleDetail says "The service that runs your sessions is still Kero {was}, and this is Kero {version}. {running}: restarting ends them,…"
-// in the language of msgs.
-func (msgs Messages) RestartStaleDetail(was string, version string, running string) string {
-	return Catalog.Format(msgs.locale, "restartStaleDetail", map[string]any{"was": was, "version": version, "running": running})
-}
-
-// RestartServiceDetail says "Every pane’s program ends; the shells start again in their folders, under their history."
-// in the language the app shows.
-func RestartServiceDetail() string { return In(i18n.Locale()).RestartServiceDetail() }
-
-// RestartServiceDetail says "Every pane’s program ends; the shells start again in their folders, under their history."
-// in the language of msgs.
-func (msgs Messages) RestartServiceDetail() string {
-	return Catalog.Format(msgs.locale, "restartServiceDetail", nil)
 }
 
 // SidebarOtherProject says "Other"
@@ -1384,31 +1242,21 @@ func (msgs Messages) FooterGoToIt() string {
 	return Catalog.Format(msgs.locale, "footerGoToIt", nil)
 }
 
-// FooterServiceTip says "Sessions run in kerod, in the background: they keep running when you quit kero."
-// in the language the app shows.
-func FooterServiceTip() string { return In(i18n.Locale()).FooterServiceTip() }
-
-// FooterServiceTip says "Sessions run in kerod, in the background: they keep running when you quit kero."
-// in the language of msgs.
-func (msgs Messages) FooterServiceTip() string {
-	return Catalog.Format(msgs.locale, "footerServiceTip", nil)
-}
-
-// StatusConnecting says "Connecting…"
+// StatusConnecting says "Starting…"
 // in the language the app shows.
 func StatusConnecting() string { return In(i18n.Locale()).StatusConnecting() }
 
-// StatusConnecting says "Connecting…"
+// StatusConnecting says "Starting…"
 // in the language of msgs.
 func (msgs Messages) StatusConnecting() string {
 	return Catalog.Format(msgs.locale, "statusConnecting", nil)
 }
 
-// StatusConnectingLabel says "Connecting"
+// StatusConnectingLabel says "Starting"
 // in the language the app shows.
 func StatusConnectingLabel() string { return In(i18n.Locale()).StatusConnectingLabel() }
 
-// StatusConnectingLabel says "Connecting"
+// StatusConnectingLabel says "Starting"
 // in the language of msgs.
 func (msgs Messages) StatusConnectingLabel() string {
 	return Catalog.Format(msgs.locale, "statusConnectingLabel", nil)
@@ -1474,44 +1322,34 @@ func (msgs Messages) StatusDone() string {
 	return Catalog.Format(msgs.locale, "statusDone", nil)
 }
 
-// UpdateRestartTip says "Kero was updated: restart the background service to run the new version"
+// ConnCantStart says "Couldn’t start the sessions"
 // in the language the app shows.
-func UpdateRestartTip() string { return In(i18n.Locale()).UpdateRestartTip() }
+func ConnCantStart() string { return In(i18n.Locale()).ConnCantStart() }
 
-// UpdateRestartTip says "Kero was updated: restart the background service to run the new version"
+// ConnCantStart says "Couldn’t start the sessions"
 // in the language of msgs.
-func (msgs Messages) UpdateRestartTip() string {
-	return Catalog.Format(msgs.locale, "updateRestartTip", nil)
+func (msgs Messages) ConnCantStart() string {
+	return Catalog.Format(msgs.locale, "connCantStart", nil)
 }
 
-// UpdatedTitle says "Kero was updated"
+// ConnInUse says "Another Kero is running the sessions in {dir}. Quit it, then try again."
 // in the language the app shows.
-func UpdatedTitle() string { return In(i18n.Locale()).UpdatedTitle() }
+func ConnInUse(dir string) string { return In(i18n.Locale()).ConnInUse(dir) }
 
-// UpdatedTitle says "Kero was updated"
+// ConnInUse says "Another Kero is running the sessions in {dir}. Quit it, then try again."
 // in the language of msgs.
-func (msgs Messages) UpdatedTitle() string {
-	return Catalog.Format(msgs.locale, "updatedTitle", nil)
+func (msgs Messages) ConnInUse(dir string) string {
+	return Catalog.Format(msgs.locale, "connInUse", map[string]any{"dir": dir})
 }
 
-// UpdatedDetail says "The background service that runs your sessions is from another version. Restart it: your sessions start again where t…"
+// ConnNotReady says "The sessions haven’t started"
 // in the language the app shows.
-func UpdatedDetail() string { return In(i18n.Locale()).UpdatedDetail() }
+func ConnNotReady() string { return In(i18n.Locale()).ConnNotReady() }
 
-// UpdatedDetail says "The background service that runs your sessions is from another version. Restart it: your sessions start again where t…"
+// ConnNotReady says "The sessions haven’t started"
 // in the language of msgs.
-func (msgs Messages) UpdatedDetail() string {
-	return Catalog.Format(msgs.locale, "updatedDetail", nil)
-}
-
-// ConnCantReach says "Can’t reach kerod"
-// in the language the app shows.
-func ConnCantReach() string { return In(i18n.Locale()).ConnCantReach() }
-
-// ConnCantReach says "Can’t reach kerod"
-// in the language of msgs.
-func (msgs Messages) ConnCantReach() string {
-	return Catalog.Format(msgs.locale, "connCantReach", nil)
+func (msgs Messages) ConnNotReady() string {
+	return Catalog.Format(msgs.locale, "connNotReady", nil)
 }
 
 // EmptyTitle says "Start a session"
@@ -1524,11 +1362,11 @@ func (msgs Messages) EmptyTitle() string {
 	return Catalog.Format(msgs.locale, "emptyTitle", nil)
 }
 
-// EmptyDetail says "Sessions keep running in the background — quit Kero and come back to everything just as you left it."
+// EmptyDetail says "The sidebar shows which sessions are working, which need you and which are done."
 // in the language the app shows.
 func EmptyDetail() string { return In(i18n.Locale()).EmptyDetail() }
 
-// EmptyDetail says "Sessions keep running in the background — quit Kero and come back to everything just as you left it."
+// EmptyDetail says "The sidebar shows which sessions are working, which need you and which are done."
 // in the language of msgs.
 func (msgs Messages) EmptyDetail() string {
 	return Catalog.Format(msgs.locale, "emptyDetail", nil)
@@ -1542,36 +1380,6 @@ func PaletteSettingsPage(page string) string { return In(i18n.Locale()).PaletteS
 // in the language of msgs.
 func (msgs Messages) PaletteSettingsPage(page string) string {
 	return Catalog.Format(msgs.locale, "paletteSettingsPage", map[string]any{"page": page})
-}
-
-// PaletteRestartService says "Restart Background Service"
-// in the language the app shows.
-func PaletteRestartService() string { return In(i18n.Locale()).PaletteRestartService() }
-
-// PaletteRestartService says "Restart Background Service"
-// in the language of msgs.
-func (msgs Messages) PaletteRestartService() string {
-	return Catalog.Format(msgs.locale, "paletteRestartService", nil)
-}
-
-// PaletteRestartServiceDetail says "Sessions start again where they were"
-// in the language the app shows.
-func PaletteRestartServiceDetail() string { return In(i18n.Locale()).PaletteRestartServiceDetail() }
-
-// PaletteRestartServiceDetail says "Sessions start again where they were"
-// in the language of msgs.
-func (msgs Messages) PaletteRestartServiceDetail() string {
-	return Catalog.Format(msgs.locale, "paletteRestartServiceDetail", nil)
-}
-
-// PaletteOpenInBrowser says "Open in Browser Pane"
-// in the language the app shows.
-func PaletteOpenInBrowser() string { return In(i18n.Locale()).PaletteOpenInBrowser() }
-
-// PaletteOpenInBrowser says "Open in Browser Pane"
-// in the language of msgs.
-func (msgs Messages) PaletteOpenInBrowser() string {
-	return Catalog.Format(msgs.locale, "paletteOpenInBrowser", nil)
 }
 
 // PaletteLabel says "Go to Session"
@@ -1874,16 +1682,6 @@ func (msgs Messages) PageKeyboard() string {
 	return Catalog.Format(msgs.locale, "pageKeyboard", nil)
 }
 
-// PageCli says "Command Line"
-// in the language the app shows.
-func PageCli() string { return In(i18n.Locale()).PageCli() }
-
-// PageCli says "Command Line"
-// in the language of msgs.
-func (msgs Messages) PageCli() string {
-	return Catalog.Format(msgs.locale, "pageCli", nil)
-}
-
 // PageAdvanced says "Advanced"
 // in the language the app shows.
 func PageAdvanced() string { return In(i18n.Locale()).PageAdvanced() }
@@ -1892,38 +1690,6 @@ func PageAdvanced() string { return In(i18n.Locale()).PageAdvanced() }
 // in the language of msgs.
 func (msgs Messages) PageAdvanced() string {
 	return Catalog.Format(msgs.locale, "pageAdvanced", nil)
-}
-
-// SvcNotRunning says "Not running"
-// in the language the app shows.
-func SvcNotRunning() string { return In(i18n.Locale()).SvcNotRunning() }
-
-// SvcNotRunning says "Not running"
-// in the language of msgs.
-func (msgs Messages) SvcNotRunning() string {
-	return Catalog.Format(msgs.locale, "svcNotRunning", nil)
-}
-
-// SvcRunning says "Running (pid {pid}) for {duration} · {sessions, plural, one {# session} other {# sessions}}, {panes, plural, one {# …"
-// in the language the app shows.
-func SvcRunning(pid string, duration string, sessions int, panes int) string {
-	return In(i18n.Locale()).SvcRunning(pid, duration, sessions, panes)
-}
-
-// SvcRunning says "Running (pid {pid}) for {duration} · {sessions, plural, one {# session} other {# sessions}}, {panes, plural, one {# …"
-// in the language of msgs.
-func (msgs Messages) SvcRunning(pid string, duration string, sessions int, panes int) string {
-	return Catalog.Format(msgs.locale, "svcRunning", map[string]any{"pid": pid, "duration": duration, "sessions": sessions, "panes": panes})
-}
-
-// SvcStale says " · still an earlier Kero: restart it to update"
-// in the language the app shows.
-func SvcStale() string { return In(i18n.Locale()).SvcStale() }
-
-// SvcStale says " · still an earlier Kero: restart it to update"
-// in the language of msgs.
-func (msgs Messages) SvcStale() string {
-	return Catalog.Format(msgs.locale, "svcStale", nil)
 }
 
 // DurUnderMinute says "under a minute"
@@ -2016,11 +1782,11 @@ func (msgs Messages) SetSessions() string {
 	return Catalog.Format(msgs.locale, "setSessions", nil)
 }
 
-// SetSessionsDetail says "Sessions keep running in the background when Kero quits; {action} ends them."
+// SetSessionsDetail says "Sessions end as Kero quits, and start again as it opens if Restore sessions is on; {action} ends them for good."
 // in the language the app shows.
 func SetSessionsDetail(action string) string { return In(i18n.Locale()).SetSessionsDetail(action) }
 
-// SetSessionsDetail says "Sessions keep running in the background when Kero quits; {action} ends them."
+// SetSessionsDetail says "Sessions end as Kero quits, and start again as it opens if Restore sessions is on; {action} ends them for good."
 // in the language of msgs.
 func (msgs Messages) SetSessionsDetail(action string) string {
 	return Catalog.Format(msgs.locale, "setSessionsDetail", map[string]any{"action": action})
@@ -2076,11 +1842,11 @@ func (msgs Messages) SetDirCustom() string {
 	return Catalog.Format(msgs.locale, "setDirCustom", nil)
 }
 
-// SetNewSessionFolderDetail says "Sessions on other hosts start in their home, as they do here when the folder is gone."
+// SetNewSessionFolderDetail says "Sessions start in your home when the folder is gone."
 // in the language the app shows.
 func SetNewSessionFolderDetail() string { return In(i18n.Locale()).SetNewSessionFolderDetail() }
 
-// SetNewSessionFolderDetail says "Sessions on other hosts start in their home, as they do here when the folder is gone."
+// SetNewSessionFolderDetail says "Sessions start in your home when the folder is gone."
 // in the language of msgs.
 func (msgs Messages) SetNewSessionFolderDetail() string {
 	return Catalog.Format(msgs.locale, "setNewSessionFolderDetail", nil)
@@ -2236,31 +2002,31 @@ func (msgs Messages) SetAskBeforeClosing() string {
 	return Catalog.Format(msgs.locale, "setAskBeforeClosing", nil)
 }
 
-// SetAskBeforeClosingDetail says "When a pane or session you close has a program other than the shell running."
+// SetAskBeforeClosingDetail says "When a pane or session you close, or Kero as it quits, has a program other than the shell running."
 // in the language the app shows.
 func SetAskBeforeClosingDetail() string { return In(i18n.Locale()).SetAskBeforeClosingDetail() }
 
-// SetAskBeforeClosingDetail says "When a pane or session you close has a program other than the shell running."
+// SetAskBeforeClosingDetail says "When a pane or session you close, or Kero as it quits, has a program other than the shell running."
 // in the language of msgs.
 func (msgs Messages) SetAskBeforeClosingDetail() string {
 	return Catalog.Format(msgs.locale, "setAskBeforeClosingDetail", nil)
 }
 
-// SetRestoreSessions says "Restore sessions after a restart"
+// SetRestoreSessions says "Restore sessions when Kero opens"
 // in the language the app shows.
 func SetRestoreSessions() string { return In(i18n.Locale()).SetRestoreSessions() }
 
-// SetRestoreSessions says "Restore sessions after a restart"
+// SetRestoreSessions says "Restore sessions when Kero opens"
 // in the language of msgs.
 func (msgs Messages) SetRestoreSessions() string {
 	return Catalog.Format(msgs.locale, "setRestoreSessions", nil)
 }
 
-// SetRestoreSessionsDetail says "If the background service stops, as when the Mac restarts, sessions start again in their folders, under their history."
+// SetRestoreSessionsDetail says "Sessions start again in their folders, under their history, as Kero opens after it quit."
 // in the language the app shows.
 func SetRestoreSessionsDetail() string { return In(i18n.Locale()).SetRestoreSessionsDetail() }
 
-// SetRestoreSessionsDetail says "If the background service stops, as when the Mac restarts, sessions start again in their folders, under their history."
+// SetRestoreSessionsDetail says "Sessions start again in their folders, under their history, as Kero opens after it quit."
 // in the language of msgs.
 func (msgs Messages) SetRestoreSessionsDetail() string {
 	return Catalog.Format(msgs.locale, "setRestoreSessionsDetail", nil)
@@ -3320,11 +3086,11 @@ func (msgs Messages) SetEnvironment() string {
 	return Catalog.Format(msgs.locale, "setEnvironment", nil)
 }
 
-// SetEnvironmentDetail says "Added to every pane’s, over what kero sets (TERM, KERO_SESSION…)."
+// SetEnvironmentDetail says "Added to every pane’s, over what kero sets (TERM, COLORTERM…)."
 // in the language the app shows.
 func SetEnvironmentDetail() string { return In(i18n.Locale()).SetEnvironmentDetail() }
 
-// SetEnvironmentDetail says "Added to every pane’s, over what kero sets (TERM, KERO_SESSION…)."
+// SetEnvironmentDetail says "Added to every pane’s, over what kero sets (TERM, COLORTERM…)."
 // in the language of msgs.
 func (msgs Messages) SetEnvironmentDetail() string {
 	return Catalog.Format(msgs.locale, "setEnvironmentDetail", nil)
@@ -3500,96 +3266,6 @@ func (msgs Messages) SetNotifyError(error string) string {
 	return Catalog.Format(msgs.locale, "setNotifyError", map[string]any{"error": error})
 }
 
-// SetRemoteControl says "Remote Control"
-// in the language the app shows.
-func SetRemoteControl() string { return In(i18n.Locale()).SetRemoteControl() }
-
-// SetRemoteControl says "Remote Control"
-// in the language of msgs.
-func (msgs Messages) SetRemoteControl() string {
-	return Catalog.Format(msgs.locale, "setRemoteControl", nil)
-}
-
-// SetRemoteControlRow says "Let commands drive this window"
-// in the language the app shows.
-func SetRemoteControlRow() string { return In(i18n.Locale()).SetRemoteControlRow() }
-
-// SetRemoteControlRow says "Let commands drive this window"
-// in the language of msgs.
-func (msgs Messages) SetRemoteControlRow() string {
-	return Catalog.Format(msgs.locale, "setRemoteControlRow", nil)
-}
-
-// SetRemoteControlDetail says "kero do and kero focus run the app’s actions, as its menus do: splitting, switching sessions, opening the palette. …"
-// in the language the app shows.
-func SetRemoteControlDetail() string { return In(i18n.Locale()).SetRemoteControlDetail() }
-
-// SetRemoteControlDetail says "kero do and kero focus run the app’s actions, as its menus do: splitting, switching sessions, opening the palette. …"
-// in the language of msgs.
-func (msgs Messages) SetRemoteControlDetail() string {
-	return Catalog.Format(msgs.locale, "setRemoteControlDetail", nil)
-}
-
-// SetCli says "Command line tool"
-// in the language the app shows.
-func SetCli() string { return In(i18n.Locale()).SetCli() }
-
-// SetCli says "Command line tool"
-// in the language of msgs.
-func (msgs Messages) SetCli() string {
-	return Catalog.Format(msgs.locale, "setCli", nil)
-}
-
-// SetCliDetail says "Inside Kero, every pane has the kero command on its PATH already."
-// in the language the app shows.
-func SetCliDetail() string { return In(i18n.Locale()).SetCliDetail() }
-
-// SetCliDetail says "Inside Kero, every pane has the kero command on its PATH already."
-// in the language of msgs.
-func (msgs Messages) SetCliDetail() string {
-	return Catalog.Format(msgs.locale, "setCliDetail", nil)
-}
-
-// SetCliNotInstalled says "Not installed: other terminals don’t know the kero command."
-// in the language the app shows.
-func SetCliNotInstalled() string { return In(i18n.Locale()).SetCliNotInstalled() }
-
-// SetCliNotInstalled says "Not installed: other terminals don’t know the kero command."
-// in the language of msgs.
-func (msgs Messages) SetCliNotInstalled() string {
-	return Catalog.Format(msgs.locale, "setCliNotInstalled", nil)
-}
-
-// SetCliRow says "kero in your terminal"
-// in the language the app shows.
-func SetCliRow() string { return In(i18n.Locale()).SetCliRow() }
-
-// SetCliRow says "kero in your terminal"
-// in the language of msgs.
-func (msgs Messages) SetCliRow() string {
-	return Catalog.Format(msgs.locale, "setCliRow", nil)
-}
-
-// SetProgramStatus says "Program status"
-// in the language the app shows.
-func SetProgramStatus() string { return In(i18n.Locale()).SetProgramStatus() }
-
-// SetProgramStatus says "Program status"
-// in the language of msgs.
-func (msgs Messages) SetProgramStatus() string {
-	return Catalog.Format(msgs.locale, "setProgramStatus", nil)
-}
-
-// SetProgramStatusDetail says "Programs report what they do with OSC 7501, Superlogical’s program status protocol: the sidebar shows it, and notif…"
-// in the language the app shows.
-func SetProgramStatusDetail() string { return In(i18n.Locale()).SetProgramStatusDetail() }
-
-// SetProgramStatusDetail says "Programs report what they do with OSC 7501, Superlogical’s program status protocol: the sidebar shows it, and notif…"
-// in the language of msgs.
-func (msgs Messages) SetProgramStatusDetail() string {
-	return Catalog.Format(msgs.locale, "setProgramStatusDetail", nil)
-}
-
 // SetConfiguration says "Configuration"
 // in the language the app shows.
 func SetConfiguration() string { return In(i18n.Locale()).SetConfiguration() }
@@ -3618,26 +3294,6 @@ func SetConfigFile() string { return In(i18n.Locale()).SetConfigFile() }
 // in the language of msgs.
 func (msgs Messages) SetConfigFile() string {
 	return Catalog.Format(msgs.locale, "setConfigFile", nil)
-}
-
-// SetBackgroundService says "Background service"
-// in the language the app shows.
-func SetBackgroundService() string { return In(i18n.Locale()).SetBackgroundService() }
-
-// SetBackgroundService says "Background service"
-// in the language of msgs.
-func (msgs Messages) SetBackgroundService() string {
-	return Catalog.Format(msgs.locale, "setBackgroundService", nil)
-}
-
-// SetBackgroundServiceDetail says "kerod runs your sessions: quitting kero leaves it running."
-// in the language the app shows.
-func SetBackgroundServiceDetail() string { return In(i18n.Locale()).SetBackgroundServiceDetail() }
-
-// SetBackgroundServiceDetail says "kerod runs your sessions: quitting kero leaves it running."
-// in the language of msgs.
-func (msgs Messages) SetBackgroundServiceDetail() string {
-	return Catalog.Format(msgs.locale, "setBackgroundServiceDetail", nil)
 }
 
 // SetLog says "Log"
@@ -4136,16 +3792,6 @@ func (msgs Messages) FilesDeleteRecycleDetail() string {
 	return Catalog.Format(msgs.locale, "filesDeleteRecycleDetail", nil)
 }
 
-// FilesDeleteForGoodDetail says "It's deleted for good: this host has no trash to move it to."
-// in the language the app shows.
-func FilesDeleteForGoodDetail() string { return In(i18n.Locale()).FilesDeleteForGoodDetail() }
-
-// FilesDeleteForGoodDetail says "It's deleted for good: this host has no trash to move it to."
-// in the language of msgs.
-func (msgs Messages) FilesDeleteForGoodDetail() string {
-	return Catalog.Format(msgs.locale, "filesDeleteForGoodDetail", nil)
-}
-
 // FilesMoveToTrash says "Move to Trash"
 // in the language the app shows.
 func FilesMoveToTrash() string { return In(i18n.Locale()).FilesMoveToTrash() }
@@ -4164,16 +3810,6 @@ func FilesMoveToRecycleBin() string { return In(i18n.Locale()).FilesMoveToRecycl
 // in the language of msgs.
 func (msgs Messages) FilesMoveToRecycleBin() string {
 	return Catalog.Format(msgs.locale, "filesMoveToRecycleBin", nil)
-}
-
-// FilesDelete says "Delete"
-// in the language the app shows.
-func FilesDelete() string { return In(i18n.Locale()).FilesDelete() }
-
-// FilesDelete says "Delete"
-// in the language of msgs.
-func (msgs Messages) FilesDelete() string {
-	return Catalog.Format(msgs.locale, "filesDelete", nil)
 }
 
 // FilesDeleteFailed says "Couldn't delete “{name}”: {error}"
@@ -4246,16 +3882,6 @@ func FilesCopyFailed(errors string) string { return In(i18n.Locale()).FilesCopyF
 // in the language of msgs.
 func (msgs Messages) FilesCopyFailed(errors string) string {
 	return Catalog.Format(msgs.locale, "filesCopyFailed", map[string]any{"errors": errors})
-}
-
-// FilesDropRemote says "Dropping files into Files works on this computer only, not on {host} yet"
-// in the language the app shows.
-func FilesDropRemote(host string) string { return In(i18n.Locale()).FilesDropRemote(host) }
-
-// FilesDropRemote says "Dropping files into Files works on this computer only, not on {host} yet"
-// in the language of msgs.
-func (msgs Messages) FilesDropRemote(host string) string {
-	return Catalog.Format(msgs.locale, "filesDropRemote", map[string]any{"host": host})
 }
 
 // FilesCreateFailed says "Couldn't create “{name}”: {error}"
@@ -4774,126 +4400,6 @@ func (msgs Messages) SetWrapLinesDetail() string {
 	return Catalog.Format(msgs.locale, "setWrapLinesDetail", nil)
 }
 
-// PageBrowser says "Browser"
-// in the language the app shows.
-func PageBrowser() string { return In(i18n.Locale()).PageBrowser() }
-
-// PageBrowser says "Browser"
-// in the language of msgs.
-func (msgs Messages) PageBrowser() string {
-	return Catalog.Format(msgs.locale, "pageBrowser", nil)
-}
-
-// SetAdBlocking says "Ad blocking"
-// in the language the app shows.
-func SetAdBlocking() string { return In(i18n.Locale()).SetAdBlocking() }
-
-// SetAdBlocking says "Ad blocking"
-// in the language of msgs.
-func (msgs Messages) SetAdBlocking() string {
-	return Catalog.Format(msgs.locale, "setAdBlocking", nil)
-}
-
-// SetBlockAds says "Block ads"
-// in the language the app shows.
-func SetBlockAds() string { return In(i18n.Locale()).SetBlockAds() }
-
-// SetBlockAds says "Block ads"
-// in the language of msgs.
-func (msgs Messages) SetBlockAds() string {
-	return Catalog.Format(msgs.locale, "setBlockAds", nil)
-}
-
-// SetBlockAdsDetail says "Blocks ads and trackers with filter lists, which Kero downloads and keeps up to date."
-// in the language the app shows.
-func SetBlockAdsDetail() string { return In(i18n.Locale()).SetBlockAdsDetail() }
-
-// SetBlockAdsDetail says "Blocks ads and trackers with filter lists, which Kero downloads and keeps up to date."
-// in the language of msgs.
-func (msgs Messages) SetBlockAdsDetail() string {
-	return Catalog.Format(msgs.locale, "setBlockAdsDetail", nil)
-}
-
-// SetAdListEasylist says "Ads, the list most blockers start from."
-// in the language the app shows.
-func SetAdListEasylist() string { return In(i18n.Locale()).SetAdListEasylist() }
-
-// SetAdListEasylist says "Ads, the list most blockers start from."
-// in the language of msgs.
-func (msgs Messages) SetAdListEasylist() string {
-	return Catalog.Format(msgs.locale, "setAdListEasylist", nil)
-}
-
-// SetAdListEasyprivacy says "Trackers and analytics."
-// in the language the app shows.
-func SetAdListEasyprivacy() string { return In(i18n.Locale()).SetAdListEasyprivacy() }
-
-// SetAdListEasyprivacy says "Trackers and analytics."
-// in the language of msgs.
-func (msgs Messages) SetAdListEasyprivacy() string {
-	return Catalog.Format(msgs.locale, "setAdListEasyprivacy", nil)
-}
-
-// SetAdListPeterLowe says "Ad and tracker servers, by their domains."
-// in the language the app shows.
-func SetAdListPeterLowe() string { return In(i18n.Locale()).SetAdListPeterLowe() }
-
-// SetAdListPeterLowe says "Ad and tracker servers, by their domains."
-// in the language of msgs.
-func (msgs Messages) SetAdListPeterLowe() string {
-	return Catalog.Format(msgs.locale, "setAdListPeterLowe", nil)
-}
-
-// SetAdListEasylistChina says "Ads on Chinese sites."
-// in the language the app shows.
-func SetAdListEasylistChina() string { return In(i18n.Locale()).SetAdListEasylistChina() }
-
-// SetAdListEasylistChina says "Ads on Chinese sites."
-// in the language of msgs.
-func (msgs Messages) SetAdListEasylistChina() string {
-	return Catalog.Format(msgs.locale, "setAdListEasylistChina", nil)
-}
-
-// SetAdListFanboyCookie says "Cookie notices and consent banners."
-// in the language the app shows.
-func SetAdListFanboyCookie() string { return In(i18n.Locale()).SetAdListFanboyCookie() }
-
-// SetAdListFanboyCookie says "Cookie notices and consent banners."
-// in the language of msgs.
-func (msgs Messages) SetAdListFanboyCookie() string {
-	return Catalog.Format(msgs.locale, "setAdListFanboyCookie", nil)
-}
-
-// SetAdListFanboySocial says "Social media buttons and embeds."
-// in the language the app shows.
-func SetAdListFanboySocial() string { return In(i18n.Locale()).SetAdListFanboySocial() }
-
-// SetAdListFanboySocial says "Social media buttons and embeds."
-// in the language of msgs.
-func (msgs Messages) SetAdListFanboySocial() string {
-	return Catalog.Format(msgs.locale, "setAdListFanboySocial", nil)
-}
-
-// SetAdListFanboyAnnoyance says "Pop-ups, newsletter prompts and chat boxes, and the cookie and social lists' too."
-// in the language the app shows.
-func SetAdListFanboyAnnoyance() string { return In(i18n.Locale()).SetAdListFanboyAnnoyance() }
-
-// SetAdListFanboyAnnoyance says "Pop-ups, newsletter prompts and chat boxes, and the cookie and social lists' too."
-// in the language of msgs.
-func (msgs Messages) SetAdListFanboyAnnoyance() string {
-	return Catalog.Format(msgs.locale, "setAdListFanboyAnnoyance", nil)
-}
-
-// SetAdListsNote says "Lists hide more as they add up, and may break a page now and then. Lists of other URLs go in the configuration, as br…"
-// in the language the app shows.
-func SetAdListsNote() string { return In(i18n.Locale()).SetAdListsNote() }
-
-// SetAdListsNote says "Lists hide more as they add up, and may break a page now and then. Lists of other URLs go in the configuration, as br…"
-// in the language of msgs.
-func (msgs Messages) SetAdListsNote() string {
-	return Catalog.Format(msgs.locale, "setAdListsNote", nil)
-}
-
 // ChangesUnmodified says "{count, plural, one {# unmodified line} other {# unmodified lines}}"
 // in the language the app shows.
 func ChangesUnmodified(count int) string { return In(i18n.Locale()).ChangesUnmodified(count) }
@@ -4932,1014 +4438,6 @@ func ChangesExpandAll() string { return In(i18n.Locale()).ChangesExpandAll() }
 // in the language of msgs.
 func (msgs Messages) ChangesExpandAll() string {
 	return Catalog.Format(msgs.locale, "changesExpandAll", nil)
-}
-
-// PageHosts says "Hosts"
-// in the language the app shows.
-func PageHosts() string { return In(i18n.Locale()).PageHosts() }
-
-// PageHosts says "Hosts"
-// in the language of msgs.
-func (msgs Messages) PageHosts() string {
-	return Catalog.Format(msgs.locale, "pageHosts", nil)
-}
-
-// PageExperimental says "Experimental"
-// in the language the app shows.
-func PageExperimental() string { return In(i18n.Locale()).PageExperimental() }
-
-// PageExperimental says "Experimental"
-// in the language of msgs.
-func (msgs Messages) PageExperimental() string {
-	return Catalog.Format(msgs.locale, "pageExperimental", nil)
-}
-
-// HostThisComputer says "This Computer"
-// in the language the app shows.
-func HostThisComputer() string { return In(i18n.Locale()).HostThisComputer() }
-
-// HostThisComputer says "This Computer"
-// in the language of msgs.
-func (msgs Messages) HostThisComputer() string {
-	return Catalog.Format(msgs.locale, "hostThisComputer", nil)
-}
-
-// HostColor says "Color"
-// in the language the app shows.
-func HostColor() string { return In(i18n.Locale()).HostColor() }
-
-// HostColor says "Color"
-// in the language of msgs.
-func (msgs Messages) HostColor() string {
-	return Catalog.Format(msgs.locale, "hostColor", nil)
-}
-
-// HostColorAuto says "From Its Name"
-// in the language the app shows.
-func HostColorAuto() string { return In(i18n.Locale()).HostColorAuto() }
-
-// HostColorAuto says "From Its Name"
-// in the language of msgs.
-func (msgs Messages) HostColorAuto() string {
-	return Catalog.Format(msgs.locale, "hostColorAuto", nil)
-}
-
-// ColorRed says "Red"
-// in the language the app shows.
-func ColorRed() string { return In(i18n.Locale()).ColorRed() }
-
-// ColorRed says "Red"
-// in the language of msgs.
-func (msgs Messages) ColorRed() string {
-	return Catalog.Format(msgs.locale, "colorRed", nil)
-}
-
-// ColorOrange says "Orange"
-// in the language the app shows.
-func ColorOrange() string { return In(i18n.Locale()).ColorOrange() }
-
-// ColorOrange says "Orange"
-// in the language of msgs.
-func (msgs Messages) ColorOrange() string {
-	return Catalog.Format(msgs.locale, "colorOrange", nil)
-}
-
-// ColorAmber says "Amber"
-// in the language the app shows.
-func ColorAmber() string { return In(i18n.Locale()).ColorAmber() }
-
-// ColorAmber says "Amber"
-// in the language of msgs.
-func (msgs Messages) ColorAmber() string {
-	return Catalog.Format(msgs.locale, "colorAmber", nil)
-}
-
-// ColorGreen says "Green"
-// in the language the app shows.
-func ColorGreen() string { return In(i18n.Locale()).ColorGreen() }
-
-// ColorGreen says "Green"
-// in the language of msgs.
-func (msgs Messages) ColorGreen() string {
-	return Catalog.Format(msgs.locale, "colorGreen", nil)
-}
-
-// ColorTeal says "Teal"
-// in the language the app shows.
-func ColorTeal() string { return In(i18n.Locale()).ColorTeal() }
-
-// ColorTeal says "Teal"
-// in the language of msgs.
-func (msgs Messages) ColorTeal() string {
-	return Catalog.Format(msgs.locale, "colorTeal", nil)
-}
-
-// ColorBlue says "Blue"
-// in the language the app shows.
-func ColorBlue() string { return In(i18n.Locale()).ColorBlue() }
-
-// ColorBlue says "Blue"
-// in the language of msgs.
-func (msgs Messages) ColorBlue() string {
-	return Catalog.Format(msgs.locale, "colorBlue", nil)
-}
-
-// ColorPurple says "Purple"
-// in the language the app shows.
-func ColorPurple() string { return In(i18n.Locale()).ColorPurple() }
-
-// ColorPurple says "Purple"
-// in the language of msgs.
-func (msgs Messages) ColorPurple() string {
-	return Catalog.Format(msgs.locale, "colorPurple", nil)
-}
-
-// ColorPink says "Pink"
-// in the language the app shows.
-func ColorPink() string { return In(i18n.Locale()).ColorPink() }
-
-// ColorPink says "Pink"
-// in the language of msgs.
-func (msgs Messages) ColorPink() string {
-	return Catalog.Format(msgs.locale, "colorPink", nil)
-}
-
-// HostNotConnected says "Not connected to {host}"
-// in the language the app shows.
-func HostNotConnected(host string) string { return In(i18n.Locale()).HostNotConnected(host) }
-
-// HostNotConnected says "Not connected to {host}"
-// in the language of msgs.
-func (msgs Messages) HostNotConnected(host string) string {
-	return Catalog.Format(msgs.locale, "hostNotConnected", map[string]any{"host": host})
-}
-
-// HostReconnect says "Reconnect"
-// in the language the app shows.
-func HostReconnect() string { return In(i18n.Locale()).HostReconnect() }
-
-// HostReconnect says "Reconnect"
-// in the language of msgs.
-func (msgs Messages) HostReconnect() string {
-	return Catalog.Format(msgs.locale, "hostReconnect", nil)
-}
-
-// HostReconnectTo says "Reconnect to {host}"
-// in the language the app shows.
-func HostReconnectTo(host string) string { return In(i18n.Locale()).HostReconnectTo(host) }
-
-// HostReconnectTo says "Reconnect to {host}"
-// in the language of msgs.
-func (msgs Messages) HostReconnectTo(host string) string {
-	return Catalog.Format(msgs.locale, "hostReconnectTo", map[string]any{"host": host})
-}
-
-// HostReconnecting says "Reconnecting…"
-// in the language the app shows.
-func HostReconnecting() string { return In(i18n.Locale()).HostReconnecting() }
-
-// HostReconnecting says "Reconnecting…"
-// in the language of msgs.
-func (msgs Messages) HostReconnecting() string {
-	return Catalog.Format(msgs.locale, "hostReconnecting", nil)
-}
-
-// HostReconnectingTo says "Reconnecting to {host}…"
-// in the language the app shows.
-func HostReconnectingTo(host string) string { return In(i18n.Locale()).HostReconnectingTo(host) }
-
-// HostReconnectingTo says "Reconnecting to {host}…"
-// in the language of msgs.
-func (msgs Messages) HostReconnectingTo(host string) string {
-	return Catalog.Format(msgs.locale, "hostReconnectingTo", map[string]any{"host": host})
-}
-
-// HostCantConnect says "Can't connect to {host}"
-// in the language the app shows.
-func HostCantConnect(host string) string { return In(i18n.Locale()).HostCantConnect(host) }
-
-// HostCantConnect says "Can't connect to {host}"
-// in the language of msgs.
-func (msgs Messages) HostCantConnect(host string) string {
-	return Catalog.Format(msgs.locale, "hostCantConnect", map[string]any{"host": host})
-}
-
-// HostNotInstalled says "Kero isn't installed on {host}"
-// in the language the app shows.
-func HostNotInstalled(host string) string { return In(i18n.Locale()).HostNotInstalled(host) }
-
-// HostNotInstalled says "Kero isn't installed on {host}"
-// in the language of msgs.
-func (msgs Messages) HostNotInstalled(host string) string {
-	return Catalog.Format(msgs.locale, "hostNotInstalled", map[string]any{"host": host})
-}
-
-// HostRefused says "{host} refused the connection"
-// in the language the app shows.
-func HostRefused(host string) string { return In(i18n.Locale()).HostRefused(host) }
-
-// HostRefused says "{host} refused the connection"
-// in the language of msgs.
-func (msgs Messages) HostRefused(host string) string {
-	return Catalog.Format(msgs.locale, "hostRefused", map[string]any{"host": host})
-}
-
-// HostAuthHint says "Kero signs in with your SSH keys and agent, and never asks for a password. To trust a host's key, run ssh {address} o…"
-// in the language the app shows.
-func HostAuthHint(address string) string { return In(i18n.Locale()).HostAuthHint(address) }
-
-// HostAuthHint says "Kero signs in with your SSH keys and agent, and never asks for a password. To trust a host's key, run ssh {address} o…"
-// in the language of msgs.
-func (msgs Messages) HostAuthHint(address string) string {
-	return Catalog.Format(msgs.locale, "hostAuthHint", map[string]any{"address": address})
-}
-
-// HostAbout says "Kero {version} on {platform} · {hostname}, as {user}"
-// in the language the app shows.
-func HostAbout(version string, platform string, hostname string, user string) string {
-	return In(i18n.Locale()).HostAbout(version, platform, hostname, user)
-}
-
-// HostAbout says "Kero {version} on {platform} · {hostname}, as {user}"
-// in the language of msgs.
-func (msgs Messages) HostAbout(version string, platform string, hostname string, user string) string {
-	return Catalog.Format(msgs.locale, "hostAbout", map[string]any{"version": version, "platform": platform, "hostname": hostname, "user": user})
-}
-
-// HostConnected says "Connected: Kero {version} on {platform} · {hostname}, as {user}"
-// in the language the app shows.
-func HostConnected(version string, platform string, hostname string, user string) string {
-	return In(i18n.Locale()).HostConnected(version, platform, hostname, user)
-}
-
-// HostConnected says "Connected: Kero {version} on {platform} · {hostname}, as {user}"
-// in the language of msgs.
-func (msgs Messages) HostConnected(version string, platform string, hostname string, user string) string {
-	return Catalog.Format(msgs.locale, "hostConnected", map[string]any{"version": version, "platform": platform, "hostname": hostname, "user": user})
-}
-
-// HostSessions says "{count, plural, one {# session} other {# sessions}}"
-// in the language the app shows.
-func HostSessions(count int) string { return In(i18n.Locale()).HostSessions(count) }
-
-// HostSessions says "{count, plural, one {# session} other {# sessions}}"
-// in the language of msgs.
-func (msgs Messages) HostSessions(count int) string {
-	return Catalog.Format(msgs.locale, "hostSessions", map[string]any{"count": count})
-}
-
-// HostCopyAddress says "Copy Address"
-// in the language the app shows.
-func HostCopyAddress() string { return In(i18n.Locale()).HostCopyAddress() }
-
-// HostCopyAddress says "Copy Address"
-// in the language of msgs.
-func (msgs Messages) HostCopyAddress() string {
-	return Catalog.Format(msgs.locale, "hostCopyAddress", nil)
-}
-
-// HostSettings says "Host Settings…"
-// in the language the app shows.
-func HostSettings() string { return In(i18n.Locale()).HostSettings() }
-
-// HostSettings says "Host Settings…"
-// in the language of msgs.
-func (msgs Messages) HostSettings() string {
-	return Catalog.Format(msgs.locale, "hostSettings", nil)
-}
-
-// HostRemove says "Remove Host…"
-// in the language the app shows.
-func HostRemove() string { return In(i18n.Locale()).HostRemove() }
-
-// HostRemove says "Remove Host…"
-// in the language of msgs.
-func (msgs Messages) HostRemove() string {
-	return Catalog.Format(msgs.locale, "hostRemove", nil)
-}
-
-// HostEdit says "Edit Host"
-// in the language the app shows.
-func HostEdit() string { return In(i18n.Locale()).HostEdit() }
-
-// HostEdit says "Edit Host"
-// in the language of msgs.
-func (msgs Messages) HostEdit() string {
-	return Catalog.Format(msgs.locale, "hostEdit", nil)
-}
-
-// HostRemoveTitle says "Remove {host}?"
-// in the language the app shows.
-func HostRemoveTitle(host string) string { return In(i18n.Locale()).HostRemoveTitle(host) }
-
-// HostRemoveTitle says "Remove {host}?"
-// in the language of msgs.
-func (msgs Messages) HostRemoveTitle(host string) string {
-	return Catalog.Format(msgs.locale, "hostRemoveTitle", map[string]any{"host": host})
-}
-
-// HostRemoveDetail says "Its sessions keep running on {host}. Add the host again to see them."
-// in the language the app shows.
-func HostRemoveDetail(host string) string { return In(i18n.Locale()).HostRemoveDetail(host) }
-
-// HostRemoveDetail says "Its sessions keep running on {host}. Add the host again to see them."
-// in the language of msgs.
-func (msgs Messages) HostRemoveDetail(host string) string {
-	return Catalog.Format(msgs.locale, "hostRemoveDetail", map[string]any{"host": host})
-}
-
-// HostInstall says "Install Kero…"
-// in the language the app shows.
-func HostInstall() string { return In(i18n.Locale()).HostInstall() }
-
-// HostInstall says "Install Kero…"
-// in the language of msgs.
-func (msgs Messages) HostInstall() string {
-	return Catalog.Format(msgs.locale, "hostInstall", nil)
-}
-
-// HostInstalling says "Installing Kero on {host}…"
-// in the language the app shows.
-func HostInstalling(host string) string { return In(i18n.Locale()).HostInstalling(host) }
-
-// HostInstalling says "Installing Kero on {host}…"
-// in the language of msgs.
-func (msgs Messages) HostInstalling(host string) string {
-	return Catalog.Format(msgs.locale, "hostInstalling", map[string]any{"host": host})
-}
-
-// HostInstalled says "Installed Kero on {host}"
-// in the language the app shows.
-func HostInstalled(host string) string { return In(i18n.Locale()).HostInstalled(host) }
-
-// HostInstalled says "Installed Kero on {host}"
-// in the language of msgs.
-func (msgs Messages) HostInstalled(host string) string {
-	return Catalog.Format(msgs.locale, "hostInstalled", map[string]any{"host": host})
-}
-
-// HostInstallFailed says "Couldn't install Kero on {host}: {error}"
-// in the language the app shows.
-func HostInstallFailed(host string, error string) string {
-	return In(i18n.Locale()).HostInstallFailed(host, error)
-}
-
-// HostInstallFailed says "Couldn't install Kero on {host}: {error}"
-// in the language of msgs.
-func (msgs Messages) HostInstallFailed(host string, error string) string {
-	return Catalog.Format(msgs.locale, "hostInstallFailed", map[string]any{"host": host, "error": error})
-}
-
-// HostUpdateAction says "Update Kero on {host}…"
-// in the language the app shows.
-func HostUpdateAction(host string) string { return In(i18n.Locale()).HostUpdateAction(host) }
-
-// HostUpdateAction says "Update Kero on {host}…"
-// in the language of msgs.
-func (msgs Messages) HostUpdateAction(host string) string {
-	return Catalog.Format(msgs.locale, "hostUpdateAction", map[string]any{"host": host})
-}
-
-// HostUpdateTitle says "Update Kero on {host} to {version}?"
-// in the language the app shows.
-func HostUpdateTitle(host string, version string) string {
-	return In(i18n.Locale()).HostUpdateTitle(host, version)
-}
-
-// HostUpdateTitle says "Update Kero on {host} to {version}?"
-// in the language of msgs.
-func (msgs Messages) HostUpdateTitle(host string, version string) string {
-	return Catalog.Format(msgs.locale, "hostUpdateTitle", map[string]any{"host": host, "version": version})
-}
-
-// HostUpdateDetail says "Kero then restarts its service on {host}. Sessions there start again where they were, with their history, and the pro…"
-// in the language the app shows.
-func HostUpdateDetail(host string) string { return In(i18n.Locale()).HostUpdateDetail(host) }
-
-// HostUpdateDetail says "Kero then restarts its service on {host}. Sessions there start again where they were, with their history, and the pro…"
-// in the language of msgs.
-func (msgs Messages) HostUpdateDetail(host string) string {
-	return Catalog.Format(msgs.locale, "hostUpdateDetail", map[string]any{"host": host})
-}
-
-// HostUpdateAppDetail says "The Kero app on {host} updates and relaunches, then restarts its service. Sessions there start again where they were,…"
-// in the language the app shows.
-func HostUpdateAppDetail(host string) string { return In(i18n.Locale()).HostUpdateAppDetail(host) }
-
-// HostUpdateAppDetail says "The Kero app on {host} updates and relaunches, then restarts its service. Sessions there start again where they were,…"
-// in the language of msgs.
-func (msgs Messages) HostUpdateAppDetail(host string) string {
-	return Catalog.Format(msgs.locale, "hostUpdateAppDetail", map[string]any{"host": host})
-}
-
-// HostUpdating says "Updating Kero on {host}…"
-// in the language the app shows.
-func HostUpdating(host string) string { return In(i18n.Locale()).HostUpdating(host) }
-
-// HostUpdating says "Updating Kero on {host}…"
-// in the language of msgs.
-func (msgs Messages) HostUpdating(host string) string {
-	return Catalog.Format(msgs.locale, "hostUpdating", map[string]any{"host": host})
-}
-
-// HostUpdated says "{host} runs Kero {version}"
-// in the language the app shows.
-func HostUpdated(host string, version string) string {
-	return In(i18n.Locale()).HostUpdated(host, version)
-}
-
-// HostUpdated says "{host} runs Kero {version}"
-// in the language of msgs.
-func (msgs Messages) HostUpdated(host string, version string) string {
-	return Catalog.Format(msgs.locale, "hostUpdated", map[string]any{"host": host, "version": version})
-}
-
-// HostUpdateDev says "A development build of Kero can't update a host. Run a released Kero, or update the host with kero daemon update there."
-// in the language the app shows.
-func HostUpdateDev() string { return In(i18n.Locale()).HostUpdateDev() }
-
-// HostUpdateDev says "A development build of Kero can't update a host. Run a released Kero, or update the host with kero daemon update there."
-// in the language of msgs.
-func (msgs Messages) HostUpdateDev() string {
-	return Catalog.Format(msgs.locale, "hostUpdateDev", nil)
-}
-
-// HostVersionTitle says "Kero on {host} is another version"
-// in the language the app shows.
-func HostVersionTitle(host string) string { return In(i18n.Locale()).HostVersionTitle(host) }
-
-// HostVersionTitle says "Kero on {host} is another version"
-// in the language of msgs.
-func (msgs Messages) HostVersionTitle(host string) string {
-	return Catalog.Format(msgs.locale, "hostVersionTitle", map[string]any{"host": host})
-}
-
-// HostVersionDetail says "{host} runs Kero {version}, and this app is Kero {app}. Update Kero there to see and start its sessions here."
-// in the language the app shows.
-func HostVersionDetail(host string, version string, app string) string {
-	return In(i18n.Locale()).HostVersionDetail(host, version, app)
-}
-
-// HostVersionDetail says "{host} runs Kero {version}, and this app is Kero {app}. Update Kero there to see and start its sessions here."
-// in the language of msgs.
-func (msgs Messages) HostVersionDetail(host string, version string, app string) string {
-	return Catalog.Format(msgs.locale, "hostVersionDetail", map[string]any{"host": host, "version": version, "app": app})
-}
-
-// HostDesktopDetail says "{host} runs the Kero app, version {version}, and this is Kero {app}. Update Kero on {host}, or turn on Let them updat…"
-// in the language the app shows.
-func HostDesktopDetail(host string, version string, app string) string {
-	return In(i18n.Locale()).HostDesktopDetail(host, version, app)
-}
-
-// HostDesktopDetail says "{host} runs the Kero app, version {version}, and this is Kero {app}. Update Kero on {host}, or turn on Let them updat…"
-// in the language of msgs.
-func (msgs Messages) HostDesktopDetail(host string, version string, app string) string {
-	return Catalog.Format(msgs.locale, "hostDesktopDetail", map[string]any{"host": host, "version": version, "app": app})
-}
-
-// HostRestartAction says "Restart Service on {host}…"
-// in the language the app shows.
-func HostRestartAction(host string) string { return In(i18n.Locale()).HostRestartAction(host) }
-
-// HostRestartAction says "Restart Service on {host}…"
-// in the language of msgs.
-func (msgs Messages) HostRestartAction(host string) string {
-	return Catalog.Format(msgs.locale, "hostRestartAction", map[string]any{"host": host})
-}
-
-// HostRestartTitle says "Restart the service on {host}?"
-// in the language the app shows.
-func HostRestartTitle(host string) string { return In(i18n.Locale()).HostRestartTitle(host) }
-
-// HostRestartTitle says "Restart the service on {host}?"
-// in the language of msgs.
-func (msgs Messages) HostRestartTitle(host string) string {
-	return Catalog.Format(msgs.locale, "hostRestartTitle", map[string]any{"host": host})
-}
-
-// HostRestartDetail says "Sessions on {host} start again where they were, with their history, and the programs running in them end."
-// in the language the app shows.
-func HostRestartDetail(host string) string { return In(i18n.Locale()).HostRestartDetail(host) }
-
-// HostRestartDetail says "Sessions on {host} start again where they were, with their history, and the programs running in them end."
-// in the language of msgs.
-func (msgs Messages) HostRestartDetail(host string) string {
-	return Catalog.Format(msgs.locale, "hostRestartDetail", map[string]any{"host": host})
-}
-
-// HostRestarting says "Restarting the service on {host}…"
-// in the language the app shows.
-func HostRestarting(host string) string { return In(i18n.Locale()).HostRestarting(host) }
-
-// HostRestarting says "Restarting the service on {host}…"
-// in the language of msgs.
-func (msgs Messages) HostRestarting(host string) string {
-	return Catalog.Format(msgs.locale, "hostRestarting", map[string]any{"host": host})
-}
-
-// HostStaleTip says "The service on {host} still runs Kero {was}, and Kero {version} is installed there: restart it to run the new version."
-// in the language the app shows.
-func HostStaleTip(host string, was string, version string) string {
-	return In(i18n.Locale()).HostStaleTip(host, was, version)
-}
-
-// HostStaleTip says "The service on {host} still runs Kero {was}, and Kero {version} is installed there: restart it to run the new version."
-// in the language of msgs.
-func (msgs Messages) HostStaleTip(host string, was string, version string) string {
-	return Catalog.Format(msgs.locale, "hostStaleTip", map[string]any{"host": host, "was": was, "version": version})
-}
-
-// HostNoSuchFile says "There's no {path} on {host}"
-// in the language the app shows.
-func HostNoSuchFile(host string, path string) string {
-	return In(i18n.Locale()).HostNoSuchFile(host, path)
-}
-
-// HostNoSuchFile says "There's no {path} on {host}"
-// in the language of msgs.
-func (msgs Messages) HostNoSuchFile(host string, path string) string {
-	return Catalog.Format(msgs.locale, "hostNoSuchFile", map[string]any{"host": host, "path": path})
-}
-
-// PasteNotAFile says "Kero pastes files into a pane on another machine, not folders: {name}"
-// in the language the app shows.
-func PasteNotAFile(name string) string { return In(i18n.Locale()).PasteNotAFile(name) }
-
-// PasteNotAFile says "Kero pastes files into a pane on another machine, not folders: {name}"
-// in the language of msgs.
-func (msgs Messages) PasteNotAFile(name string) string {
-	return Catalog.Format(msgs.locale, "pasteNotAFile", map[string]any{"name": name})
-}
-
-// PasteTooLarge says "Kero pastes at most {size} MB into a pane on another machine"
-// in the language the app shows.
-func PasteTooLarge(size int) string { return In(i18n.Locale()).PasteTooLarge(size) }
-
-// PasteTooLarge says "Kero pastes at most {size} MB into a pane on another machine"
-// in the language of msgs.
-func (msgs Messages) PasteTooLarge(size int) string {
-	return Catalog.Format(msgs.locale, "pasteTooLarge", map[string]any{"size": size})
-}
-
-// PasteUploading says "Copying to {host}…"
-// in the language the app shows.
-func PasteUploading(host string) string { return In(i18n.Locale()).PasteUploading(host) }
-
-// PasteUploading says "Copying to {host}…"
-// in the language of msgs.
-func (msgs Messages) PasteUploading(host string) string {
-	return Catalog.Format(msgs.locale, "pasteUploading", map[string]any{"host": host})
-}
-
-// PickerTitle says "Open Workspace on {host}"
-// in the language the app shows.
-func PickerTitle(host string) string { return In(i18n.Locale()).PickerTitle(host) }
-
-// PickerTitle says "Open Workspace on {host}"
-// in the language of msgs.
-func (msgs Messages) PickerTitle(host string) string {
-	return Catalog.Format(msgs.locale, "pickerTitle", map[string]any{"host": host})
-}
-
-// PickerChooseTitle says "Choose Folder on {host}"
-// in the language the app shows.
-func PickerChooseTitle(host string) string { return In(i18n.Locale()).PickerChooseTitle(host) }
-
-// PickerChooseTitle says "Choose Folder on {host}"
-// in the language of msgs.
-func (msgs Messages) PickerChooseTitle(host string) string {
-	return Catalog.Format(msgs.locale, "pickerChooseTitle", map[string]any{"host": host})
-}
-
-// PickerPlaceholder says "Filter folders, or type a path: ~/code"
-// in the language the app shows.
-func PickerPlaceholder() string { return In(i18n.Locale()).PickerPlaceholder() }
-
-// PickerPlaceholder says "Filter folders, or type a path: ~/code"
-// in the language of msgs.
-func (msgs Messages) PickerPlaceholder() string {
-	return Catalog.Format(msgs.locale, "pickerPlaceholder", nil)
-}
-
-// PickerShowHidden says "Show Hidden"
-// in the language the app shows.
-func PickerShowHidden() string { return In(i18n.Locale()).PickerShowHidden() }
-
-// PickerShowHidden says "Show Hidden"
-// in the language of msgs.
-func (msgs Messages) PickerShowHidden() string {
-	return Catalog.Format(msgs.locale, "pickerShowHidden", nil)
-}
-
-// PickerHideHidden says "Hide Hidden"
-// in the language the app shows.
-func PickerHideHidden() string { return In(i18n.Locale()).PickerHideHidden() }
-
-// PickerHideHidden says "Hide Hidden"
-// in the language of msgs.
-func (msgs Messages) PickerHideHidden() string {
-	return Catalog.Format(msgs.locale, "pickerHideHidden", nil)
-}
-
-// PickerNoFolders says "No folders"
-// in the language the app shows.
-func PickerNoFolders() string { return In(i18n.Locale()).PickerNoFolders() }
-
-// PickerNoFolders says "No folders"
-// in the language of msgs.
-func (msgs Messages) PickerNoFolders() string {
-	return Catalog.Format(msgs.locale, "pickerNoFolders", nil)
-}
-
-// PickerHint says "↩ go in · {open} open the folder chosen"
-// in the language the app shows.
-func PickerHint(open string) string { return In(i18n.Locale()).PickerHint(open) }
-
-// PickerHint says "↩ go in · {open} open the folder chosen"
-// in the language of msgs.
-func (msgs Messages) PickerHint(open string) string {
-	return Catalog.Format(msgs.locale, "pickerHint", map[string]any{"open": open})
-}
-
-// SetHosts says "Hosts"
-// in the language the app shows.
-func SetHosts() string { return In(i18n.Locale()).SetHosts() }
-
-// SetHosts says "Hosts"
-// in the language of msgs.
-func (msgs Messages) SetHosts() string {
-	return Catalog.Format(msgs.locale, "setHosts", nil)
-}
-
-// SetHostsDetail says "Other machines whose sessions show in the sidebar after this computer's. Kero reaches them over SSH with your keys an…"
-// in the language the app shows.
-func SetHostsDetail() string { return In(i18n.Locale()).SetHostsDetail() }
-
-// SetHostsDetail says "Other machines whose sessions show in the sidebar after this computer's. Kero reaches them over SSH with your keys an…"
-// in the language of msgs.
-func (msgs Messages) SetHostsDetail() string {
-	return Catalog.Format(msgs.locale, "setHostsDetail", nil)
-}
-
-// SetHostsNone says "No hosts"
-// in the language the app shows.
-func SetHostsNone() string { return In(i18n.Locale()).SetHostsNone() }
-
-// SetHostsNone says "No hosts"
-// in the language of msgs.
-func (msgs Messages) SetHostsNone() string {
-	return Catalog.Format(msgs.locale, "setHostsNone", nil)
-}
-
-// SetHostsNoneDetail says "Add a machine you reach with ssh. If Kero isn't installed there, Kero offers to install it."
-// in the language the app shows.
-func SetHostsNoneDetail() string { return In(i18n.Locale()).SetHostsNoneDetail() }
-
-// SetHostsNoneDetail says "Add a machine you reach with ssh. If Kero isn't installed there, Kero offers to install it."
-// in the language of msgs.
-func (msgs Messages) SetHostsNoneDetail() string {
-	return Catalog.Format(msgs.locale, "setHostsNoneDetail", nil)
-}
-
-// SetHostsDocs says "Setting up hosts"
-// in the language the app shows.
-func SetHostsDocs() string { return In(i18n.Locale()).SetHostsDocs() }
-
-// SetHostsDocs says "Setting up hosts"
-// in the language of msgs.
-func (msgs Messages) SetHostsDocs() string {
-	return Catalog.Format(msgs.locale, "setHostsDocs", nil)
-}
-
-// SetHostAdd says "Add a Host"
-// in the language the app shows.
-func SetHostAdd() string { return In(i18n.Locale()).SetHostAdd() }
-
-// SetHostAdd says "Add a Host"
-// in the language of msgs.
-func (msgs Messages) SetHostAdd() string {
-	return Catalog.Format(msgs.locale, "setHostAdd", nil)
-}
-
-// SetHostAddDetail says "me@devbox or ssh://me@devbox:2222 over SSH, as ssh takes it with your ~/.ssh/config; wsl://Ubuntu for a WSL distribut…"
-// in the language the app shows.
-func SetHostAddDetail() string { return In(i18n.Locale()).SetHostAddDetail() }
-
-// SetHostAddDetail says "me@devbox or ssh://me@devbox:2222 over SSH, as ssh takes it with your ~/.ssh/config; wsl://Ubuntu for a WSL distribut…"
-// in the language of msgs.
-func (msgs Messages) SetHostAddDetail() string {
-	return Catalog.Format(msgs.locale, "setHostAddDetail", nil)
-}
-
-// SetHostAddressPlaceholder says "me@devbox"
-// in the language the app shows.
-func SetHostAddressPlaceholder() string { return In(i18n.Locale()).SetHostAddressPlaceholder() }
-
-// SetHostAddressPlaceholder says "me@devbox"
-// in the language of msgs.
-func (msgs Messages) SetHostAddressPlaceholder() string {
-	return Catalog.Format(msgs.locale, "setHostAddressPlaceholder", nil)
-}
-
-// SetHostNamePlaceholder says "Name: {name}"
-// in the language the app shows.
-func SetHostNamePlaceholder(name string) string {
-	return In(i18n.Locale()).SetHostNamePlaceholder(name)
-}
-
-// SetHostNamePlaceholder says "Name: {name}"
-// in the language of msgs.
-func (msgs Messages) SetHostNamePlaceholder(name string) string {
-	return Catalog.Format(msgs.locale, "setHostNamePlaceholder", map[string]any{"name": name})
-}
-
-// SetHostNameTaken says "There's a host named {name} already"
-// in the language the app shows.
-func SetHostNameTaken(name string) string { return In(i18n.Locale()).SetHostNameTaken(name) }
-
-// SetHostNameTaken says "There's a host named {name} already"
-// in the language of msgs.
-func (msgs Messages) SetHostNameTaken(name string) string {
-	return Catalog.Format(msgs.locale, "setHostNameTaken", map[string]any{"name": name})
-}
-
-// SetHostNeedsAddress says "Type the host's address"
-// in the language the app shows.
-func SetHostNeedsAddress() string { return In(i18n.Locale()).SetHostNeedsAddress() }
-
-// SetHostNeedsAddress says "Type the host's address"
-// in the language of msgs.
-func (msgs Messages) SetHostNeedsAddress() string {
-	return Catalog.Format(msgs.locale, "setHostNeedsAddress", nil)
-}
-
-// SetHostRemoteControl says "Remote Control"
-// in the language the app shows.
-func SetHostRemoteControl() string { return In(i18n.Locale()).SetHostRemoteControl() }
-
-// SetHostRemoteControl says "Remote Control"
-// in the language of msgs.
-func (msgs Messages) SetHostRemoteControl() string {
-	return Catalog.Format(msgs.locale, "setHostRemoteControl", nil)
-}
-
-// SetHostRemoteControlDetail says "Let programs on {host} show sessions and run the app's actions (kero focus, kero do)"
-// in the language the app shows.
-func SetHostRemoteControlDetail(host string) string {
-	return In(i18n.Locale()).SetHostRemoteControlDetail(host)
-}
-
-// SetHostRemoteControlDetail says "Let programs on {host} show sessions and run the app's actions (kero focus, kero do)"
-// in the language of msgs.
-func (msgs Messages) SetHostRemoteControlDetail(host string) string {
-	return Catalog.Format(msgs.locale, "setHostRemoteControlDetail", map[string]any{"host": host})
-}
-
-// SetListenTitle says "This Computer as a Host"
-// in the language the app shows.
-func SetListenTitle() string { return In(i18n.Locale()).SetListenTitle() }
-
-// SetListenTitle says "This Computer as a Host"
-// in the language of msgs.
-func (msgs Messages) SetListenTitle() string {
-	return Catalog.Format(msgs.locale, "setListenTitle", nil)
-}
-
-// SetListen says "Let other machines connect"
-// in the language the app shows.
-func SetListen() string { return In(i18n.Locale()).SetListen() }
-
-// SetListen says "Let other machines connect"
-// in the language of msgs.
-func (msgs Messages) SetListen() string {
-	return Catalog.Format(msgs.locale, "setListen", nil)
-}
-
-// SetListenDetail says "kerod listens at this computer's Tailscale addresses, for Kero on your other machines. Only your Tailscale account ma…"
-// in the language the app shows.
-func SetListenDetail() string { return In(i18n.Locale()).SetListenDetail() }
-
-// SetListenDetail says "kerod listens at this computer's Tailscale addresses, for Kero on your other machines. Only your Tailscale account ma…"
-// in the language of msgs.
-func (msgs Messages) SetListenDetail() string {
-	return Catalog.Format(msgs.locale, "setListenDetail", nil)
-}
-
-// SetListenOn says "Add this computer as a host on your other machines at this address. Only your Tailscale account may connect."
-// in the language the app shows.
-func SetListenOn() string { return In(i18n.Locale()).SetListenOn() }
-
-// SetListenOn says "Add this computer as a host on your other machines at this address. Only your Tailscale account may connect."
-// in the language of msgs.
-func (msgs Messages) SetListenOn() string {
-	return Catalog.Format(msgs.locale, "setListenOn", nil)
-}
-
-// SetListenNoTailscale says "Tailscale isn't running here: kerod listens once it is."
-// in the language the app shows.
-func SetListenNoTailscale() string { return In(i18n.Locale()).SetListenNoTailscale() }
-
-// SetListenNoTailscale says "Tailscale isn't running here: kerod listens once it is."
-// in the language of msgs.
-func (msgs Messages) SetListenNoTailscale() string {
-	return Catalog.Format(msgs.locale, "setListenNoTailscale", nil)
-}
-
-// SetRemoteUpdates says "Let them update Kero here"
-// in the language the app shows.
-func SetRemoteUpdates() string { return In(i18n.Locale()).SetRemoteUpdates() }
-
-// SetRemoteUpdates says "Let them update Kero here"
-// in the language of msgs.
-func (msgs Messages) SetRemoteUpdates() string {
-	return Catalog.Format(msgs.locale, "setRemoteUpdates", nil)
-}
-
-// SetRemoteUpdatesDetail says "Kero on your other machines can update this app to its version. The app relaunches, and the programs running in its s…"
-// in the language the app shows.
-func SetRemoteUpdatesDetail() string { return In(i18n.Locale()).SetRemoteUpdatesDetail() }
-
-// SetRemoteUpdatesDetail says "Kero on your other machines can update this app to its version. The app relaunches, and the programs running in its s…"
-// in the language of msgs.
-func (msgs Messages) SetRemoteUpdatesDetail() string {
-	return Catalog.Format(msgs.locale, "setRemoteUpdatesDetail", nil)
-}
-
-// SetHostSettingsSplit says "A host's own settings"
-// in the language the app shows.
-func SetHostSettingsSplit() string { return In(i18n.Locale()).SetHostSettingsSplit() }
-
-// SetHostSettingsSplit says "A host's own settings"
-// in the language of msgs.
-func (msgs Messages) SetHostSettingsSplit() string {
-	return Catalog.Format(msgs.locale, "setHostSettingsSplit", nil)
-}
-
-// SetHostSettingsSplitDetail says "The shell, environment, scrollback and session restore of a host's sessions come from its own configuration: run kero…"
-// in the language the app shows.
-func SetHostSettingsSplitDetail() string { return In(i18n.Locale()).SetHostSettingsSplitDetail() }
-
-// SetHostSettingsSplitDetail says "The shell, environment, scrollback and session restore of a host's sessions come from its own configuration: run kero…"
-// in the language of msgs.
-func (msgs Messages) SetHostSettingsSplitDetail() string {
-	return Catalog.Format(msgs.locale, "setHostSettingsSplitDetail", nil)
-}
-
-// SetShellThisComputer says "These apply to this computer's sessions. Each host's come from its own configuration (Settings › Hosts)."
-// in the language the app shows.
-func SetShellThisComputer() string { return In(i18n.Locale()).SetShellThisComputer() }
-
-// SetShellThisComputer says "These apply to this computer's sessions. Each host's come from its own configuration (Settings › Hosts)."
-// in the language of msgs.
-func (msgs Messages) SetShellThisComputer() string {
-	return Catalog.Format(msgs.locale, "setShellThisComputer", nil)
-}
-
-// ConfirmQuitAllHosts says "Sessions on other machines keep running."
-// in the language the app shows.
-func ConfirmQuitAllHosts() string { return In(i18n.Locale()).ConfirmQuitAllHosts() }
-
-// ConfirmQuitAllHosts says "Sessions on other machines keep running."
-// in the language of msgs.
-func (msgs Messages) ConfirmQuitAllHosts() string {
-	return Catalog.Format(msgs.locale, "confirmQuitAllHosts", nil)
-}
-
-// HostInstallTitle says "Install Kero on {host}?"
-// in the language the app shows.
-func HostInstallTitle(host string) string { return In(i18n.Locale()).HostInstallTitle(host) }
-
-// HostInstallTitle says "Install Kero on {host}?"
-// in the language of msgs.
-func (msgs Messages) HostInstallTitle(host string) string {
-	return Catalog.Format(msgs.locale, "hostInstallTitle", map[string]any{"host": host})
-}
-
-// HostInstallDetail says "Kero runs its install script on {host}: the server build of Kero goes in your home folder there (~/.local, or %LOCALA…"
-// in the language the app shows.
-func HostInstallDetail(host string) string { return In(i18n.Locale()).HostInstallDetail(host) }
-
-// HostInstallDetail says "Kero runs its install script on {host}: the server build of Kero goes in your home folder there (~/.local, or %LOCALA…"
-// in the language of msgs.
-func (msgs Messages) HostInstallDetail(host string) string {
-	return Catalog.Format(msgs.locale, "hostInstallDetail", map[string]any{"host": host})
-}
-
-// HostLinkRefused says "Kero opens only web links of {host}, not {scheme} ones"
-// in the language the app shows.
-func HostLinkRefused(host string, scheme string) string {
-	return In(i18n.Locale()).HostLinkRefused(host, scheme)
-}
-
-// HostLinkRefused says "Kero opens only web links of {host}, not {scheme} ones"
-// in the language of msgs.
-func (msgs Messages) HostLinkRefused(host string, scheme string) string {
-	return Catalog.Format(msgs.locale, "hostLinkRefused", map[string]any{"host": host, "scheme": scheme})
-}
-
-// HostManualDetail says "{host} runs Kero {version}, and this app is Kero {app}. Update Kero on {host} as you installed it, then restart its s…"
-// in the language the app shows.
-func HostManualDetail(host string, version string, app string) string {
-	return In(i18n.Locale()).HostManualDetail(host, version, app)
-}
-
-// HostManualDetail says "{host} runs Kero {version}, and this app is Kero {app}. Update Kero on {host} as you installed it, then restart its s…"
-// in the language of msgs.
-func (msgs Messages) HostManualDetail(host string, version string, app string) string {
-	return Catalog.Format(msgs.locale, "hostManualDetail", map[string]any{"host": host, "version": version, "app": app})
-}
-
-// HostNewerDetail says "{host} runs Kero {version}, newer than this app's {app}. Update this app to see and start the host's sessions."
-// in the language the app shows.
-func HostNewerDetail(host string, version string, app string) string {
-	return In(i18n.Locale()).HostNewerDetail(host, version, app)
-}
-
-// HostNewerDetail says "{host} runs Kero {version}, newer than this app's {app}. Update this app to see and start the host's sessions."
-// in the language of msgs.
-func (msgs Messages) HostNewerDetail(host string, version string, app string) string {
-	return Catalog.Format(msgs.locale, "hostNewerDetail", map[string]any{"host": host, "version": version, "app": app})
-}
-
-// HostSameAs says "This host's kerod is {other}'s, which the app shows already"
-// in the language the app shows.
-func HostSameAs(other string) string { return In(i18n.Locale()).HostSameAs(other) }
-
-// HostSameAs says "This host's kerod is {other}'s, which the app shows already"
-// in the language of msgs.
-func (msgs Messages) HostSameAs(other string) string {
-	return Catalog.Format(msgs.locale, "hostSameAs", map[string]any{"other": other})
-}
-
-// BrowserCantShow says "Can’t show the page"
-// in the language the app shows.
-func BrowserCantShow() string { return In(i18n.Locale()).BrowserCantShow() }
-
-// BrowserCantShow says "Can’t show the page"
-// in the language of msgs.
-func (msgs Messages) BrowserCantShow() string {
-	return Catalog.Format(msgs.locale, "browserCantShow", nil)
-}
-
-// BrowserBlank says "Type an address or a search above"
-// in the language the app shows.
-func BrowserBlank() string { return In(i18n.Locale()).BrowserBlank() }
-
-// BrowserBlank says "Type an address or a search above"
-// in the language of msgs.
-func (msgs Messages) BrowserBlank() string {
-	return Catalog.Format(msgs.locale, "browserBlank", nil)
-}
-
-// BrowserBack says "Back"
-// in the language the app shows.
-func BrowserBack() string { return In(i18n.Locale()).BrowserBack() }
-
-// BrowserBack says "Back"
-// in the language of msgs.
-func (msgs Messages) BrowserBack() string {
-	return Catalog.Format(msgs.locale, "browserBack", nil)
-}
-
-// BrowserForward says "Forward"
-// in the language the app shows.
-func BrowserForward() string { return In(i18n.Locale()).BrowserForward() }
-
-// BrowserForward says "Forward"
-// in the language of msgs.
-func (msgs Messages) BrowserForward() string {
-	return Catalog.Format(msgs.locale, "browserForward", nil)
-}
-
-// BrowserReload says "Reload"
-// in the language the app shows.
-func BrowserReload() string { return In(i18n.Locale()).BrowserReload() }
-
-// BrowserReload says "Reload"
-// in the language of msgs.
-func (msgs Messages) BrowserReload() string {
-	return Catalog.Format(msgs.locale, "browserReload", nil)
-}
-
-// BrowserStop says "Stop"
-// in the language the app shows.
-func BrowserStop() string { return In(i18n.Locale()).BrowserStop() }
-
-// BrowserStop says "Stop"
-// in the language of msgs.
-func (msgs Messages) BrowserStop() string {
-	return Catalog.Format(msgs.locale, "browserStop", nil)
-}
-
-// BrowserAddress says "Address or search"
-// in the language the app shows.
-func BrowserAddress() string { return In(i18n.Locale()).BrowserAddress() }
-
-// BrowserAddress says "Address or search"
-// in the language of msgs.
-func (msgs Messages) BrowserAddress() string {
-	return Catalog.Format(msgs.locale, "browserAddress", nil)
 }
 
 // WorktreeTitle says "New Session in Worktree"
@@ -6296,16 +4794,6 @@ func WorkspaceNewDetail() string { return In(i18n.Locale()).WorkspaceNewDetail()
 // in the language of msgs.
 func (msgs Messages) WorkspaceNewDetail() string {
 	return Catalog.Format(msgs.locale, "workspaceNewDetail", nil)
-}
-
-// WorkspaceHostLabel says "Host"
-// in the language the app shows.
-func WorkspaceHostLabel() string { return In(i18n.Locale()).WorkspaceHostLabel() }
-
-// WorkspaceHostLabel says "Host"
-// in the language of msgs.
-func (msgs Messages) WorkspaceHostLabel() string {
-	return Catalog.Format(msgs.locale, "workspaceHostLabel", nil)
 }
 
 // WorkspaceNameLabel says "Name"

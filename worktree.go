@@ -11,33 +11,30 @@ import (
 )
 
 // worktreeAsk asks the name of the branch a new session checks out in a
-// worktree of its own (plans/git.md, Phase 3), to start it on a host
-// with p.
+// worktree of its own (plans/git.md, Phase 3), to start it with p.
 type worktreeAsk struct {
 	open   bool
 	branch string
-	host   *host
 	p      proto.CreateParams
 }
 
 // newWorktreeSession asks a branch's name for a session in a worktree of
-// its own, of the repository of the session the user is in, else of its
-// host's first project.
+// its own, of the repository of the session the user is in, else of the
+// first project.
 func (a *App) newWorktreeSession() {
-	h := a.selectedHost()
-	if h.cl == nil {
-		a.toast(locales.HostNotConnected(h.label()))
+	if a.local().cl == nil {
+		a.toast(locales.ConnNotReady())
 		return
 	}
 	var p proto.CreateParams
-	if cur := a.session(a.selected); cur != nil && a.hostOf(cur.ID) == h {
+	if cur := a.session(a.selected); cur != nil {
 		p.Project, p.After, p.Dir = cur.Project, cur.ID, cur.FocusPane().WorkDir()
 		p.Cols, p.Rows = cur.Cols, cur.Rows
 	}
 	if a.set.WorktreeBase == "current" {
 		p.Base = "HEAD"
 	}
-	a.wtAsk = &worktreeAsk{open: true, host: h, p: p}
+	a.wtAsk = &worktreeAsk{open: true, p: p}
 }
 
 func (a *App) worktreeView(c *ui.Context, pal *palette) {
@@ -74,7 +71,7 @@ func (a *App) worktreeView(c *ui.Context, pal *palette) {
 	if branch := strings.TrimSpace(w.branch); create && branch != "" {
 		w.open = false
 		w.p.Worktree = branch
-		a.create(w.host, w.p, w.p.Project)
+		a.create(w.p, w.p.Project)
 	}
 	if !w.open {
 		a.wtAsk = nil
@@ -87,8 +84,7 @@ func (a *App) worktreeView(c *ui.Context, pal *palette) {
 // removal would lose decides: Remove at hand when nothing, Keep when
 // changes. A worktree another session works in stays, unasked.
 func (a *App) askCloseWorktree(id string) {
-	s, h := a.session(id), a.hostOf(id)
-	cl := h.cl
+	s, cl := a.session(id), a.local().cl
 	if s == nil || cl == nil {
 		return
 	}
@@ -108,7 +104,7 @@ func (a *App) askCloseWorktree(id string) {
 			remove := func(force bool) func() {
 				return func() { a.endSession(id, proto.CloseParams{ID: id, RemoveWorktree: true, Force: force}) }
 			}
-			path := h.shortDir(wc.Path)
+			path := proto.ShortDir(wc.Path)
 			cf := &confirmation{open: true, title: locales.WorktreeRemoveTitle(name),
 				action: locales.WorktreeRemove(), run: remove(false), alt: locales.WorktreeKeep(), altRun: keep}
 			switch {

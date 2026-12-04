@@ -5,29 +5,10 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode/utf16"
-
-	"kero/internal/proto"
 )
 
 // WSLPrefix identifies a WSL distribution shell ID (e.g. "wsl:Ubuntu").
 const WSLPrefix = "wsl:"
-
-// DefaultOptions returns a conservative OS shell list when live discovery
-// has not completed yet (such as before a remote host responds).
-func DefaultOptions(goos string) []proto.ShellOption {
-	if goos == "windows" {
-		return []proto.ShellOption{
-			{ID: "pwsh", Name: "PowerShell", Kind: "pwsh"},
-			{ID: "powershell", Name: "Windows PowerShell", Kind: "powershell"},
-			{ID: "cmd", Name: "Command Prompt", Kind: "cmd"},
-		}
-	}
-	return []proto.ShellOption{
-		{ID: "zsh", Name: "zsh", Kind: "unix"},
-		{ID: "bash", Name: "bash", Kind: "unix"},
-		{ID: "sh", Name: "sh", Kind: "unix"},
-	}
-}
 
 // DefaultDisplayName returns a human-readable name for a shell path or ID.
 func DefaultDisplayName(sh string) string {

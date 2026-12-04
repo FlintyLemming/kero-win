@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"path"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -25,8 +26,8 @@ import (
 
 // filesState is the Files tab's.
 type filesState struct {
-	// dirs are the folders listed, open the folders unfolded, by host and
-	// path (filesKey); places the trees' places, by host and root.
+	// dirs are the folders listed, open the folders unfolded, by path;
+	// places the trees' places, by root.
 	dirs   map[string]*dirList
 	open   map[string]bool
 	places map[string]*ui.ListState
@@ -54,9 +55,9 @@ type dirList struct {
 // edit.
 type fileItem struct {
 	proto.FSEntry
-	path      string // on the host
+	path      string
 	rel       string // in the root, with slashes
-	parent    string // the folder it is in, on the host
+	parent    string // the folder it is in
 	parentRel string
 	depth     int
 	open      bool
@@ -66,12 +67,12 @@ type fileItem struct {
 
 // fileDrag is a file or folder of the tree dragged onto a pane, which
 // types its path there (insertPath).
-type fileDrag struct{ host, path string }
+type fileDrag struct{ path string }
 
 // fileView is a file the viewer shows, as its text.
 type fileView struct {
-	pane  string // a pane of the host it is on
-	path  string // on the host
+	pane  string // the pane whose Files opened it
+	path  string
 	rel   string // in the Files' root, which its header shows
 	st    *editor.State
 	hash  string // of the file as its text shows it (git.Hash)
@@ -87,9 +88,6 @@ type fileView struct {
 
 // maxView bounds the files the viewer shows as text.
 const maxView = 4 << 20
-
-// filesKey keys a path of a host.
-func filesKey(h *host, p string) string { return h.name + "\x00" + p }
 
 // filesRoot is the folder the Files tab shows, and the pane it is of: the
 // worktree of the one the user is in, else its directory.
@@ -119,7 +117,7 @@ func (a *App) filesSide(c *ui.Context, pal *palette, s *proto.Session) {
 		a.sideMessage(c, pal, locales.FilesNoFolder(), "")
 		return
 	}
-	h := a.hostOf(p.ID)
+	h := a.local()
 	if fs.dirs == nil || len(fs.dirs) > 2000 {
 		fs.dirs = map[string]*dirList{}
 	}
@@ -141,11 +139,11 @@ func (a *App) filesSide(c *ui.Context, pal *palette, s *proto.Session) {
 	// as the tab shows anew, and every few seconds while a program works,
 	// a few at a time.
 	list := func(dir string) *dirList {
-		l := fs.dirs[filesKey(h, dir)]
+		l := fs.dirs[dir]
 		stale := l == nil || !l.busy && (l.stamp != stamp || l.gen != fs.gen || working && time.Since(l.fetched) > 5*time.Second)
 		if stale && asking < 4 && h.cl != nil {
 			asking++
-			l = a.fetchDir(h, dir, p.Git != nil, stamp)
+			l = a.fetchDir(h.cl, dir, p.Git != nil, stamp)
 		}
 		return l
 	}
@@ -161,16 +159,16 @@ func (a *App) filesSide(c *ui.Context, pal *palette, s *proto.Session) {
 			return
 		}
 		// A new entry's name, at the top of its folder.
-		if e := fs.edit; e != nil && e.op != editRename && e.host == h.name && e.dir == dir {
+		if e := fs.edit; e != nil && e.op != editRename && e.dir == dir {
 			items = append(items, fileItem{FSEntry: proto.FSEntry{Dir: e.op == editNewFolder}, rel: rel + "/+", parent: dir, parentRel: rel, depth: depth, edit: true})
 		}
 		for _, e := range l.entries {
 			if e.Dir && e.Name == ".git" {
 				continue
 			}
-			it := fileItem{FSEntry: e, path: h.joinPath(dir, e.Name), rel: path.Join(rel, e.Name), parent: dir, parentRel: rel, depth: depth}
-			it.open = e.Dir && fs.open[filesKey(h, it.path)]
-			it.edit = fs.edit != nil && fs.edit.op == editRename && fs.edit.host == h.name && fs.edit.path == it.path
+			it := fileItem{FSEntry: e, path: joinPath(dir, e.Name), rel: path.Join(rel, e.Name), parent: dir, parentRel: rel, depth: depth}
+			it.open = e.Dir && fs.open[it.path]
+			it.edit = fs.edit != nil && fs.edit.op == editRename && fs.edit.path == it.path
 			items = append(items, it)
 			if it.open {
 				walk(it.path, it.rel, depth+1)
@@ -180,19 +178,18 @@ func (a *App) filesSide(c *ui.Context, pal *palette, s *proto.Session) {
 	walk(root, "", 0)
 
 	ui.Row(c.Key("root")).Height(28).Shrink(0).Padding(0, 10, 6, 16).Gap(0).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, h.shortDir(root)).FontSize(12.5).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0).Grow(1).Tooltip(root)
+		ui.Text(c, proto.ShortDir(root)).FontSize(12.5).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0).Grow(1).Tooltip(root)
 		iconButton(c, "new-file", newFileIcon, locales.FilesNewFile(), pal, func() { a.startCreate(s, p.ID, root, "", false) })
 		iconButton(c, "new-folder", newFolderIcon, locales.FilesNewFolder(), pal, func() { a.startCreate(s, p.ID, root, "", true) })
 		iconButton(c, "fold-folders", collapseIcon, locales.FilesCollapseFolders(), pal, func() {
-			prefix := filesKey(h, root)
 			for k := range fs.open {
-				if strings.HasPrefix(k, prefix) {
+				if strings.HasPrefix(k, root) {
 					delete(fs.open, k)
 				}
 			}
 		})
 	})
-	if l := fs.dirs[filesKey(h, root)]; l == nil || l.entries == nil {
+	if l := fs.dirs[root]; l == nil || l.entries == nil {
 		switch {
 		case l != nil && l.err != "" && !l.busy:
 			a.sideMessage(c, pal, locales.FilesCantReadFolder(), l.err)
@@ -205,10 +202,10 @@ func (a *App) filesSide(c *ui.Context, pal *palette, s *proto.Session) {
 	if fs.places == nil {
 		fs.places = map[string]*ui.ListState{}
 	}
-	ls := fs.places[filesKey(h, root)]
+	ls := fs.places[root]
 	if ls == nil {
 		ls = &ui.ListState{}
-		fs.places[filesKey(h, root)] = ls
+		fs.places[root] = ls
 	}
 	ls.Key = func(i int) any { return treeKey{items[i].rel, items[i].Dir} }
 	var shown string
@@ -224,7 +221,7 @@ func (a *App) filesSide(c *ui.Context, pal *palette, s *proto.Session) {
 		case it.err != "":
 			ui.Text(c, it.err).FontSize(12).TextColor(pal.textFaint).SingleLine().Ellipsis("…").Padding(4, 8, 4, 6+12*float32(it.depth)+28).Tooltip(it.err)
 		case it.Dir:
-			key := filesKey(h, it.path)
+			key := it.path
 			row := a.treeFolder(c, pal, it.Name, it.rel, it.depth, it.open, it.Ignored, func() {
 				if it.open {
 					delete(fs.open, key)
@@ -233,7 +230,7 @@ func (a *App) filesSide(c *ui.Context, pal *palette, s *proto.Session) {
 				}
 			})
 			row.ContextMenu(func(m *ui.Menu) { a.entryMenu(m, s, pid, it) })
-			row.Drag(fileDrag{host: h.name, path: it.path})
+			row.Drag(fileDrag{path: it.path})
 			a.dropTarget(row, pal, pid, it.path)
 		default:
 			row := a.treeEntry(c, pal, it, it.path == shown, func() {
@@ -262,7 +259,7 @@ func (a *App) filesSide(c *ui.Context, pal *palette, s *proto.Session) {
 				})
 			})
 			row.ContextMenu(func(m *ui.Menu) { a.entryMenu(m, s, pid, it) })
-			row.Drag(fileDrag{host: h.name, path: it.path})
+			row.Drag(fileDrag{path: it.path})
 			a.dropTarget(row, pal, pid, it.parent)
 		}
 	}).Grow(1).MinHeight(0).Padding(0, 10, 16, 10)
@@ -279,7 +276,7 @@ func (a *App) dropTarget(e ui.Element, pal *palette, pane, dir string) {
 	}
 	if files := e.DroppedFiles(); len(files) > 0 {
 		files = slices.Clone(files)
-		a.defer_(func() { a.dropInto(pane, dir, files) })
+		a.defer_(func() { a.dropInto(dir, files) })
 	}
 	if e.FileDragOver() {
 		e.Background(pal.accent.Alpha(0.12))
@@ -304,18 +301,25 @@ func (a *App) treeEntry(c *ui.Context, pal *palette, it fileItem, current bool, 
 	return row
 }
 
+// joinPath joins a directory of this machine and a name in it.
+func joinPath(dir, name string) string {
+	if runtime.GOOS == "windows" {
+		return strings.TrimRight(dir, `\/`) + `\` + name
+	}
+	return path.Join(dir, name)
+}
+
 // fetchDir asks kerod for a folder's entries, dotfiles too, marking what
 // git ignores in a worktree.
-func (a *App) fetchDir(h *host, dir string, ignored bool, stamp string) *dirList {
+func (a *App) fetchDir(cl *client.Client, dir string, ignored bool, stamp string) *dirList {
 	fs := &a.side.files
-	key := filesKey(h, dir)
-	l := fs.dirs[key]
+	l := fs.dirs[dir]
 	if l == nil {
 		l = &dirList{}
-		fs.dirs[key] = l
+		fs.dirs[dir] = l
 	}
 	l.busy = true
-	gen, cl := fs.gen, h.cl
+	gen := fs.gen
 	go func() {
 		var res proto.FSList
 		err := cl.Call("fs.list", proto.FSListParams{Dir: dir, Hidden: true, Ignored: ignored}, &res)
@@ -335,7 +339,7 @@ func (a *App) fetchDir(h *host, dir string, ignored bool, stamp string) *dirList
 // again as the worktree changes, and every few seconds while a program
 // works, while the user has no edits of it to save.
 func (a *App) fileViewer(c *ui.Context, pal *palette, s *proto.Session, fv *fileView) {
-	h := a.hostOf(fv.pane)
+	h := a.local()
 	stamp := ""
 	if p := withGit(s, s.PaneByID(fv.pane)); p != nil {
 		stamp = gitStamp(p.Git)
@@ -356,7 +360,7 @@ func (a *App) fileViewer(c *ui.Context, pal *palette, s *proto.Session, fv *file
 		}
 	}, func() {
 		a.wrapButton(c, pal)
-		if !h.remote() && !fv.gone {
+		if !fv.gone {
 			full := fv.path
 			iconButton(c, "open", openFileIcon, locales.ChangesOpenFile(), pal, func() { openPath(full) })
 		}
@@ -423,7 +427,7 @@ func (a *App) showFile(fv *fileView, data []byte) {
 	fv.hash = git.Hash(data)
 	showFileText(fv, string(data))
 	if first {
-		a.restoreEdit(sideFiles, a.hostOf(fv.pane), fv.path, fv.st.Buffer, &fv.hash)
+		a.restoreEdit(sideFiles, fv.path, fv.st.Buffer, &fv.hash)
 	}
 }
 

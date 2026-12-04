@@ -137,9 +137,9 @@ func (a *App) view(c *ui.Context) {
 	row.Children(func() {
 		w := a.chrome.sideW
 		side := ui.Row(c).Width(w).Shrink(0).AlignItems(ui.Stretch).ClipX()
-		if h := a.local(); h.conn == connReady && h.cl != nil && !a.prefs.SidebarHidden && !a.pal.open && !a.picker.open && (a.confirm == nil || !a.confirm.open) && a.wtAsk == nil && a.cmdAsk == nil && a.wsAsk == nil {
+		if h := a.local(); h.conn == connReady && h.cl != nil && !a.prefs.SidebarHidden && !a.pal.open && (a.confirm == nil || !a.confirm.open) && a.wtAsk == nil && a.cmdAsk == nil && a.wsAsk == nil {
 			if files := side.DroppedFiles(); len(files) > 0 {
-				go a.openProjectDirs(h, h.cl, slices.Clone(files), true)
+				go a.openProjectDirs(h.cl, slices.Clone(files))
 			}
 			if side.FileDragOver() {
 				side.Background(pal.accent.Alpha(0.08)).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -174,18 +174,8 @@ func (a *App) view(c *ui.Context) {
 		}
 	})
 	a.mainControls(c, pal, rightPad)
-	// A page staged for a screenshot takes the window's size, under its
-	// content, which hides it: at no opacity, it paints no hole there.
-	for id, e := range a.webs {
-		if e.staged && e.view != nil {
-			ui.Box(c.Key("staged-" + id)).Absolute().Left(0).Top(0).Right(0).Bottom(0).AlignItems(ui.Stretch).Opacity(0).Children(func() {
-				ui.WebView(c.Key("web"), e.view).Grow(1)
-			})
-		}
-	}
 	a.paletteView(c, pal)
 	a.workspaceView(c, pal)
-	a.pickerView(c, pal)
 	a.confirmView(c, pal)
 	a.worktreeView(c, pal)
 	a.projectCommandView(c, pal)
@@ -311,7 +301,7 @@ func (a *App) sidebar(c *ui.Context, pal *palette, bar ui.TitleBar) {
 			ui.Spacer(c)
 		}
 		iconButton(c, "hide-sidebar", sidebarIcon, a.tip(locales.SidebarHide(), "sidebar.toggle"), pal, a.toggleSidebar)
-		iconButton(c, "new-workspace", plusIcon, a.tip(locales.ActionNewWorkspace(), "project.new"), pal, func() { a.startNewWorkspace(nil) })
+		iconButton(c, "new-workspace", plusIcon, a.tip(locales.ActionNewWorkspace(), "project.new"), pal, func() { a.startNewWorkspace() })
 	})
 	// The space between and below the rows moves the window, as the top
 	// bar does, and a double click there starts a session, as ⌘T does.
@@ -326,10 +316,8 @@ func (a *App) sidebar(c *ui.Context, pal *palette, bar ui.TitleBar) {
 		// this frame's groups find it again.
 		at := a.projMove.at
 		a.projMove.at = -1
-		// This machine's projects first, unlabeled; then each host's,
-		// under its name.
-		if local := a.local(); local.loaded {
-			groups := a.hostGroups(local)
+		if h := a.local(); h.loaded {
+			groups := a.groups()
 			for _, g := range groups {
 				if a.set.TopTabs {
 					a.projectGroupView(c, pal, g, gi, at, &n)
@@ -338,30 +326,8 @@ func (a *App) sidebar(c *ui.Context, pal *palette, bar ui.TitleBar) {
 				}
 				gi++
 			}
-			if len(a.st.Sessions) == 0 && (!a.set.TopTabs || len(groups) == 0) && local.conn == connReady && len(a.hosts) == 1 {
+			if len(a.st.Sessions) == 0 && (!a.set.TopTabs || len(groups) == 0) && h.conn == connReady {
 				ui.Text(c, locales.SidebarNoSessions()).FontSize(12.5).TextColor(pal.textFaint).Padding(8, 10)
-			}
-		}
-		// Then each host's, flat, tagged with its name: a host has a row
-		// of its own only while it needs one (hostNeedsRow).
-		for _, h := range a.hosts[1:] {
-			groups := a.hostGroups(h)
-			if a.hostNeedsRow(h) {
-				top := float32(18)
-				if gi == 0 {
-					top = 2
-				}
-				a.hostLine(c, pal, h, top)
-				gi++
-			}
-			for i, g := range groups {
-				g.first = i == 0
-				if a.set.TopTabs {
-					a.projectGroupView(c, pal, g, gi, at, &n)
-				} else {
-					a.groupView(c, pal, g, gi, at, &n)
-				}
-				gi++
 			}
 		}
 	})
@@ -378,7 +344,7 @@ func (a *App) groupView(c *ui.Context, pal *palette, g group, gi, at int, n *int
 	grp.Opacity(grp.Animate("moving", 1-0.6*b2f(moving), 120*time.Millisecond))
 	grp.Children(func() {
 		a.groupBody(c, pal, g, gi, moving, n)
-		if a.projMove.id != "" && a.projMove.host == g.host && at >= 0 {
+		if a.projMove.id != "" && at >= 0 {
 			a.insertionLine(c, pal, g, gi, at)
 		}
 	})
@@ -407,13 +373,13 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 	// While a project is dragged, the headers it passes do not light up.
 	hovered := hdr.Hovered() && a.projMove.id == ""
 	renaming := id != "" && a.renamingProject == id
-	// Dragged, the header takes its project to another place among its
-	// host's: a chip of it follows the pointer, and its group fades where
-	// it was.
-	if id != "" && !renaming && len(a.hostProjects(g.host)) > 1 {
-		hdr.Drag(projectDrag{g.host, id})
+	// Dragged, the header takes its project to another place among the
+	// projects: a chip of it follows the pointer, and its group fades
+	// where it was.
+	if id != "" && !renaming && len(a.st.Projects) > 1 {
+		hdr.Drag(projectDrag{id})
 		if hdr.Dragging() {
-			a.projMove.host, a.projMove.id = g.host, id
+			a.projMove.id = id
 			floating(hdr.Background(pal.popover), pal)
 		} else if moving {
 			a.defer_(func() {
@@ -442,9 +408,6 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 			return
 		}
 		ui.Text(c, g.project.Name).FontSize(12.5).FontWeight(600).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
-		if g.host.remote() {
-			a.hostTag(c, pal, g.host)
-		}
 		if a.set.SidebarCount {
 			ui.Textf(c, "%d", len(g.sessions)).FontSize(12.5).TextColor(pal.textFaint).FontFeatures("tnum")
 		}
@@ -452,11 +415,6 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 		turn := chev.AnimateTo("turn", 90*(1-b2f(collapsed)), ui.Snappy)
 		chev.Rotate(turn).Opacity(chev.Animate("shown", b2f(hovered || collapsed), 120*time.Millisecond))
 		ui.Spacer(c)
-		// A host with no row of its own tells how the app stands with it
-		// here: reconnecting, or wanting an update or restart.
-		if g.first && g.host.remote() && !a.hostNeedsRow(g.host) {
-			a.hostState(c, pal, g.host)
-		}
 		if needs > 0 {
 			ui.Text(c, locales.SidebarNeedsYou(needs)).FontSize(12.5).FontWeight(500).TextColor(pal.attention).SingleLine()
 		}
@@ -467,7 +425,7 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 			}
 			b.Children(func() { ui.Icon(c, plusIcon).Size(13, 13) })
 			if b.Clicked() {
-				a.newSessionOn(g.host, id)
+				a.newProjectSession(id)
 			}
 		}
 	})
@@ -510,11 +468,6 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int) 
 		bg = pal.rowHover
 	}
 	row.Background(row.AnimateColor("bg", bg, ui.Animation{Duration: 110 * time.Millisecond}))
-	// A session of a host the app lost shows as it was, faded, until the
-	// host is back.
-	if h := a.hostOf(s.ID); h.remote() && h.conn != connReady {
-		row.Opacity(0.55)
-	}
 	if (row.Pressed() || row.Clicked()) && !selected {
 		a.selectSession(s.ID)
 	}
@@ -522,7 +475,7 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int) 
 		a.startRename(s.ID)
 	}
 	expanded := len(s.Panes) > 1 && a.prefs.Expanded[s.ID]
-	tip := a.hostOf(s.ID).shortDir(s.WorkDir())
+	tip := proto.ShortDir(s.WorkDir())
 	if s.Process != "" {
 		tip = s.Process + " · " + tip
 	}
@@ -606,7 +559,7 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int) 
 					when()
 					trailing()
 				})
-				line, msg := rowDetail(s, g, a.hostOf(s.ID).shortDir(s.WorkDir()))
+				line, msg := rowDetail(s, g, proto.ShortDir(s.WorkDir()))
 				fg := pal.textFaint
 				if msg {
 					fg = pal.textMuted
@@ -659,7 +612,6 @@ func (a *App) panesToggle(c *ui.Context, pal *palette, s *proto.Session, expande
 // session with that pane focused.
 func (a *App) paneRow(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pane, detailed bool) {
 	sid, pid := s.ID, p.ID
-	h := a.hostOf(sid)
 	// The pane's program under the session's, its name under the
 	// session's name.
 	inset := float32(rowInset + 14 + 10)
@@ -677,9 +629,6 @@ func (a *App) paneRow(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pa
 	if pal.dark {
 		row.Border(1, ui.Transparent)
 	}
-	if h.remote() && h.conn != connReady {
-		row.Opacity(0.55)
-	}
 	if row.Clicked() {
 		a.defer_(func() {
 			s := a.session(sid)
@@ -693,7 +642,7 @@ func (a *App) paneRow(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pa
 	}
 	// Where it works: a branch other than the default, else a folder
 	// other than the session's.
-	dir := h.shortDir(p.WorkDir())
+	dir := proto.ShortDir(p.WorkDir())
 	where := ""
 	if b := offBranch(p.Git); b != "" {
 		where = b
@@ -769,13 +718,11 @@ func (a *App) sessionMenu(m *ui.Menu, s *proto.Session) {
 	}
 	if s.Unread {
 		if m.Item(locales.SessionMarkRead()).Chosen() {
-			a.call(id, "view", proto.ViewParams{ID: id}, func(error) { a.hostOf(id).viewSent = nil; a.reportView() })
+			a.call("view", proto.ViewParams{ID: id}, func(error) { a.local().viewSent = nil; a.reportView() })
 		}
 	}
-	h := a.hostOf(id)
 	m.Submenu(locales.SessionMoveToProject(), func(m *ui.Menu) {
-		// A session moves among its host's projects alone.
-		for _, p := range a.projectsOf(h) {
+		for _, p := range a.st.Projects {
 			if m.Item(p.Name).Checked(p.ID == s.Project).Disabled(p.ID == s.Project).Chosen() {
 				pid := p.ID
 				a.defer_(func() { a.moveSession(id, pid) })
@@ -789,7 +736,7 @@ func (a *App) sessionMenu(m *ui.Menu, s *proto.Session) {
 	if m.Item(locales.SessionCopyDirectory()).Disabled(s.WorkDir() == "").Chosen() {
 		a.copyText = s.WorkDir()
 	}
-	if m.Item(locales.SessionRevealIn(fileManager())).Disabled(s.WorkDir() == "" || h.remote()).Chosen() {
+	if m.Item(locales.SessionRevealIn(fileManager())).Disabled(s.WorkDir() == "").Chosen() {
 		a.openLink(id, s.WorkDir())
 	}
 	m.Separator()
@@ -801,8 +748,8 @@ func (a *App) sessionMenu(m *ui.Menu, s *proto.Session) {
 // sidebarFooter is the sidebar's foot: the buttons for projects, the
 // palette and Settings; then, at the right, what across the sessions
 // wants a look, each a button going to the next session of it, and
-// nothing while nothing does, or the connection to kerod while there is
-// none.
+// nothing while nothing does, or how the session engine stands while it
+// is not ready.
 func (a *App) sidebarFooter(c *ui.Context, pal *palette) {
 	ui.Row(c).Height(36).Shrink(0).Padding(0, 12, 4, 12).Gap(2).AlignItems(ui.Center).DragWindow().Children(func() {
 		iconButton(c, "open-project", folderIcon, a.tip(locales.ActionOpenProject(), "project.open"), pal, a.openProject)
@@ -811,9 +758,6 @@ func (a *App) sidebarFooter(c *ui.Context, pal *palette) {
 		ui.Spacer(c)
 		switch a.local().conn {
 		case connReady:
-			if a.daemonStale() {
-				a.restartChip(c, pal)
-			}
 			waiting := func(s *proto.Session) bool { return s.Status == proto.Waiting }
 			working := func(s *proto.Session) bool { return s.Status == proto.Working }
 			done := func(s *proto.Session) bool { return s.Status == proto.Idle && s.Unread }
@@ -835,10 +779,6 @@ func (a *App) sidebarFooter(c *ui.Context, pal *palette) {
 func (a *App) footerChip(c *ui.Context, pal *palette, st proto.Status, unread bool, is func(*proto.Session) bool, fg ui.Color, say func(int) string, hint string, jump func()) {
 	n := 0
 	for i := range a.st.Sessions {
-		// A host the app lost says nothing new, as for the Dock's badge.
-		if h := a.hostOf(a.st.Sessions[i].ID); h.remote() && h.conn != connReady {
-			continue
-		}
 		if is(&a.st.Sessions[i]) {
 			n++
 		}
@@ -864,29 +804,11 @@ func (a *App) footerChip(c *ui.Context, pal *palette, st proto.Status, unread bo
 	}
 }
 
-// restartChip offers to restart kerod into this version of Kero, while it
-// runs another.
-func (a *App) restartChip(c *ui.Context, pal *palette) {
-	b := ui.ButtonBase(c.Key("chip-restart")).Height(24).Padding(0, 8, 0, 8).Gap(6).Radius(12).AlignItems(ui.Center).
-		Label(locales.CommonRestartService()).Tooltip(locales.UpdateRestartTip())
-	if b.Hovered() {
-		b.Background(pal.rowHover)
-	}
-	b.Children(func() {
-		ui.Box(c).Size(6, 6).Radius(3).Background(pal.attention)
-		ui.Text(c, locales.CommonRestartService()).FontSize(12).FontWeight(500).TextColor(pal.attention).SingleLine()
-	})
-	if b.Clicked() {
-		a.offerRestart()
-	}
-}
-
-// footerNote says how the connection to kerod is, by a dot.
+// footerNote says how the session engine stands, by a dot.
 func (a *App) footerNote(c *ui.Context, pal *palette, dot ui.Color, label string) {
 	ui.Row(c).Gap(7).Padding(0, 6).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Size(6, 6).Radius(3).Background(dot)
-		ui.Text(c, label).FontSize(12).TextColor(pal.textFaint).SingleLine().
-			Tooltip(locales.FooterServiceTip())
+		ui.Text(c, label).FontSize(12).TextColor(pal.textFaint).SingleLine()
 	})
 }
 
@@ -1010,7 +932,7 @@ func statusIconP(c *ui.Context, pal *palette, st proto.Status, unread bool, prog
 // a message shows in their place.
 func (a *App) workSession() *proto.Session {
 	s := a.session(a.selected)
-	if s == nil || a.hostOf(s.ID).conn == connVersion || !a.loaded {
+	if s == nil || !a.loaded {
 		return nil
 	}
 	return s
@@ -1020,7 +942,7 @@ func (a *App) card(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) 
 	s := a.session(a.selected)
 	h := a.local()
 	if s != nil {
-		h = a.hostOf(s.ID)
+		h = a.local()
 	}
 	if s := a.workSession(); s != nil {
 		v := a.viewOf(s)
@@ -1049,7 +971,7 @@ func (a *App) card(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) 
 				if shown < 0.5 {
 					ui.Row(c).Absolute().Left(a.chrome.buttonsLeft(bar)).Top(0).Bottom(0).AlignItems(ui.Center).Gap(2).Opacity(1 - 2*shown).Children(func() {
 						iconButton(c, "show-sidebar", sidebarIcon, a.tip(locales.SidebarShow(), "sidebar.toggle"), pal, a.toggleSidebar)
-						iconButton(c, "new-workspace-2", plusIcon, a.tip(locales.ActionNewWorkspace(), "project.new"), pal, func() { a.startNewWorkspace(nil) })
+						iconButton(c, "new-workspace-2", plusIcon, a.tip(locales.ActionNewWorkspace(), "project.new"), pal, func() { a.startNewWorkspace() })
 					})
 				}
 				ui.Text(c, "Kero").FontSize(14).FontWeight(600).TextColor(pal.text)
@@ -1059,12 +981,8 @@ func (a *App) card(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) 
 		}
 		ui.Column(c).Grow(1).MinHeight(0).Children(func() {
 			switch {
-			case h.conn == connVersion && h.remote():
-				a.message(c, pal, locales.HostVersionTitle(h.name), a.hostVersionDetail(h), locales.HostUpdateAction(h.name), func() { a.offerHostUpdate(h) })
-			case h.conn == connVersion:
-				a.message(c, pal, locales.UpdatedTitle(), locales.UpdatedDetail(), locales.CommonRestartService(), a.restartDaemon)
-			case h.conn == connFailed && h.cl == nil && !h.remote():
-				a.message(c, pal, locales.ConnCantReach(), h.err, locales.CommonTryAgain(), func() { h.retries = 0; h.conn = connConnecting; a.connect() })
+			case h.conn == connFailed && h.cl == nil:
+				a.message(c, pal, locales.ConnCantStart(), h.err, locales.CommonTryAgain(), func() { h.conn = connConnecting; a.connect() })
 			case !a.loaded:
 				ui.Column(c).Fill().Center().Children(func() {
 					ui.Spinner(c).Label(locales.StatusConnectingLabel())
@@ -1104,7 +1022,7 @@ func (a *App) emptyState(c *ui.Context, pal *palette) {
 				ui.Text(c, locales.ProjectNoSessionsDetail(g.project.Name)).
 					FontSize(13.5).TextColor(pal.textMuted).MaxWidth(380).TextAlign(ui.Center).LineHeight(1.45).Margin(8, 0, 22, 0)
 				if button(c, "empty-project-new", locales.NewSessionIn(g.project.Name), a.keys("session.new"), true, pal) {
-					a.newSessionOn(g.host, g.project.ID)
+					a.newProjectSession(g.project.ID)
 				}
 			})
 			return
@@ -1131,7 +1049,7 @@ func (a *App) emptyState(c *ui.Context, pal *palette) {
 // projectTooltip formats the project's sidebar header tooltip with its directory
 // and, when set, its default shell and default command.
 func (a *App) projectTooltip(g group) string {
-	tip := g.host.shortDir(g.project.Dir)
+	tip := proto.ShortDir(g.project.Dir)
 	appendLine := func(line string) {
 		if tip != "" {
 			tip += "\n"
@@ -1139,7 +1057,7 @@ func (a *App) projectTooltip(g group) string {
 		tip += line
 	}
 	if g.project.Shell != "" {
-		appendLine(locales.SidebarDefaultShellTip(a.hostShellLabel(g.host, g.project.Shell)))
+		appendLine(locales.SidebarDefaultShellTip(a.shellLabel(g.project.Shell)))
 	}
 	if g.project.Command != "" {
 		appendLine(locales.SidebarDefaultCommandTip(g.project.Command))
@@ -1152,7 +1070,7 @@ func (a *App) projectTooltip(g group) string {
 func (a *App) projectContextMenu(m *ui.Menu, g group, collapsible, collapsed bool) {
 	id, key := g.project.ID, g.key()
 	if m.Item(locales.ActionNewSession()).Chosen() {
-		a.newSessionOn(g.host, id)
+		a.newProjectSession(id)
 	}
 	if collapsible {
 		label := locales.SidebarCollapse()
@@ -1176,10 +1094,6 @@ func (a *App) projectContextMenu(m *ui.Menu, g group, collapsible, collapsed boo
 	}
 	a.projectMenu(m, g)
 	m.Separator()
-	// A remote group's menu has its host's, as the host has no header.
-	if g.host.remote() {
-		m.Submenu(g.host.name, func(m *ui.Menu) { a.hostMenu(m, g.host) })
-	}
 	// Close All Sessions ends the sessions the project holds, not the
 	// project itself, asking first as closing the project does: what
 	// runs in them ends with them.
@@ -1202,7 +1116,7 @@ func (a *App) projectContextMenu(m *ui.Menu, g group, collapsible, collapsed boo
 			detail:  locales.ConfirmCloseProjectDetail(count),
 			action:  locales.SidebarCloseProject(),
 			destroy: true,
-			run:     func() { a.call(id, "project.close", proto.IDParams{ID: id}, nil) },
+			run:     func() { a.call("project.close", proto.IDParams{ID: id}, nil) },
 		}
 	}
 }

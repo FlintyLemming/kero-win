@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -14,189 +13,8 @@ import (
 
 	"github.com/egoist/mygo/transfer"
 
-	"kero/internal/client"
-	"kero/internal/proto"
-	"kero/internal/shell"
-
 	"kero/locales"
 )
-
-// maxUpload bounds what a paste into a remote pane uploads, and maxFile
-// each file of it, as kerod takes them (paste.file).
-const (
-	maxUpload = 64 << 20
-	maxFile   = 32 << 20
-)
-
-// remotePaste takes a paste into a pane of another machine, where this
-// machine's paths mean nothing: the files and the image it holds go to
-// the host (paste.file), and their paths there are pasted, which the
-// programs there read. Text pastes as it is.
-func (a *App) remotePaste(id string, d transfer.Data) bool {
-	if !a.hostOf(id).remote() {
-		return false
-	}
-	// The terminal asks only for a clipboard that holds something, as a
-	// local pane's paste (pasteImage).
-	if len(d.Formats()) == 0 {
-		a.toast(locales.ToastPasteClipboardUnreadable())
-		return true
-	}
-	files, _ := d.Files()
-	if len(files) > 0 {
-		a.uploadPaste(id, files, pasteUpload{})
-		return true
-	}
-	// Text, as of cells copied with a picture of them, pastes as text.
-	if t, err := d.Read(transfer.Text); err == nil && len(t) > 0 {
-		return false
-	}
-	f, ok := imageToPaste(d)
-	if !ok {
-		return false
-	}
-	ext, ok := pasteImageTypes[f]
-	if !ok {
-		a.toast(locales.ToastPasteImageUnsupported(strings.ToUpper(strings.TrimPrefix(string(f), "image/"))))
-		return true
-	}
-	img, err := d.Read(f)
-	if err == nil && len(img) == 0 {
-		err = errors.New("the image is empty")
-	}
-	if err != nil {
-		a.toast(locales.ToastPasteImageFailed(err.Error()))
-		return true
-	}
-	a.uploadPaste(id, nil, pasteUpload{name: "pasted-image" + ext, data: img})
-	return true
-}
-
-// remoteDrop takes files dropped on a pane of another machine, which go
-// there as a paste's do (remotePaste).
-func (a *App) remoteDrop(id string, paths []string) bool {
-	if !a.hostOf(id).remote() {
-		return false
-	}
-	a.uploadPaste(id, paths, pasteUpload{})
-	return true
-}
-
-// pasteUpload is a file that goes to a host for a paste: an image's
-// bytes, or a file of this machine, read off the main thread.
-type pasteUpload struct {
-	name, file string
-	data       []byte
-}
-
-// uploadPaste copies files of this machine, and an image (if it has a
-// name), to the host of a pane, and pastes their paths there.
-func (a *App) uploadPaste(id string, files []string, image pasteUpload) {
-	h := a.hostOf(id)
-	if h.cl == nil {
-		a.toast(locales.HostNotConnected(h.name))
-		return
-	}
-	var ups []pasteUpload
-	total := len(image.data)
-	if total > maxFile {
-		a.toast(locales.PasteTooLarge(maxFile >> 20))
-		return
-	}
-	if image.name != "" {
-		ups = append(ups, image)
-	}
-	for _, f := range files {
-		st, err := os.Stat(f)
-		if err != nil || st.IsDir() {
-			a.toast(locales.PasteNotAFile(filepath.Base(f)))
-			return
-		}
-		total += int(st.Size())
-		if total > maxUpload || st.Size() > maxFile {
-			a.toast(locales.PasteTooLarge(maxFile >> 20))
-			return
-		}
-		ups = append(ups, pasteUpload{name: filepath.Base(f), file: f})
-	}
-	if total > 1<<20 {
-		a.toast(locales.PasteUploading(h.name))
-	}
-	dialer := h.dialer()
-	go func() {
-		paths, err := sendPaste(dialer, ups)
-		if err != nil {
-			a.update(func() { a.toast(fmt.Sprintf("%s: %v", h.name, err)) })
-			return
-		}
-		quoted := make([]string, len(paths))
-		for i, p := range paths {
-			quoted[i] = pastedPath(h, p)
-		}
-		a.update(func() {
-			if e := a.terms[id]; e != nil && e.term != nil {
-				e.term.Paste(strings.Join(quoted, " "))
-			}
-		})
-	}()
-}
-
-// sendPaste puts the uploads on a host, in kerod's paste directory
-// (paste.file), and returns their paths there. A var for tests.
-var sendPaste = func(dialer client.Dialer, ups []pasteUpload) ([]string, error) {
-	// A connection of its own, so that a large file holds up none of the
-	// host's other calls, as the sidebar's.
-	cl, err := client.ConnectVia(dialer)
-	if err != nil {
-		return nil, err
-	}
-	defer cl.Close()
-	var paths []string
-	for _, u := range ups {
-		data := u.data
-		if u.file != "" {
-			if data, err = os.ReadFile(u.file); err != nil {
-				return nil, err
-			}
-		}
-		var r proto.PasteFile
-		if err := cl.Call("paste.file", proto.PasteFileParams{Name: u.name, Data: data}, &r); err != nil {
-			return nil, err
-		}
-		paths = append(paths, r.Path)
-	}
-	return paths, nil
-}
-
-// shellEscape writes a path as one word of a POSIX shell, as dropped
-// files' are: a backslash before what the shell would read otherwise.
-func shellEscape(p string) string {
-	var b strings.Builder
-	for _, r := range p {
-		safe := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("/._-+@%:,=", r) || r > 0x7f
-		if !safe {
-			b.WriteByte('\\')
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
-}
-
-// pastedPath writes a path of a host as one word of its shells: of a
-// POSIX shell, else, on Windows, of PowerShell, the shell of its panes:
-// in single quotes, in which nothing expands, unless it is all letters,
-// digits and . _ - : \ /.
-func pastedPath(h *host, p string) string {
-	if !h.windows() {
-		return shellEscape(p)
-	}
-	for _, r := range p {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune(`._-:\/`, r)) {
-			return shell.PSQuote(p)
-		}
-	}
-	return p
-}
 
 // pasteDir is where the images pasted into panes are kept, as files a
 // program takes by their paths. A var for tests.
@@ -421,14 +239,10 @@ func quotePath(goos, shell, path string) string {
 // tab into a pane, quoted for its shell, and puts the keyboard there.
 func (a *App) insertPath(sid, id string, d fileDrag) {
 	e := a.terms[id]
-	if e == nil || e.term == nil || a.hostOf(id).name != d.host {
+	if e == nil || e.term == nil {
 		return
 	}
-	q := quotePath(runtime.GOOS, a.paneShell(id), d.path)
-	if h := a.hostOf(id); h.remote() {
-		q = pastedPath(h, d.path)
-	}
-	e.term.Paste(q)
+	e.term.Paste(quotePath(runtime.GOOS, a.paneShell(id), d.path))
 	if s := a.session(sid); s != nil {
 		a.setFocus(s, id)
 		a.paneRef(id).Focus()

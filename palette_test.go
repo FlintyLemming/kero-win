@@ -19,9 +19,9 @@ func TestPaletteKeywords(t *testing.T) {
 	a.openPalette()
 	tt.Frame()
 	for query, want := range map[string]string{
-		"browser":  locales.In("zh-Hans").ActionNewBrowser(),
-		"adblock":  locales.In("zh-Hans").PaletteSettingsPage(locales.In("zh-Hans").PageBrowser()),
-		"maximize": locales.In("zh-Hans").ActionZoomPane(),
+		"relaunch":    locales.In("zh-Hans").ActionRestartPane(),
+		"keybindings": locales.In("zh-Hans").PaletteSettingsPage(locales.In("zh-Hans").PageKeyboard()),
+		"maximize":    locales.In("zh-Hans").ActionZoomPane(),
 	} {
 		a.pal.query = ""
 		tt.Frame()
@@ -32,7 +32,7 @@ func TestPaletteKeywords(t *testing.T) {
 		}
 	}
 	// Keywords match by their starts, not as letters strewn through them.
-	if keywords("bsr", actionWords["pane.browser"]) >= 0 {
+	if keywords("mxz", actionWords["pane.zoom"]) >= 0 {
 		t.Error("keywords matched letters in order")
 	}
 }

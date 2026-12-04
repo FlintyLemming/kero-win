@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -17,16 +16,15 @@ import (
 	"kero/internal/proto"
 )
 
-// The methods a client on another machine sees the host's files through:
-// a folder to open a project in, a path a pane printed, an image to
-// preview, a file pasted into a pane. They read and write what the user
-// kerod runs as can, as the panes' programs do.
+// The methods the app sees this machine's files through, as the Files tab
+// does. They read and write what the user kerod runs as can, as the
+// panes' programs do.
 
 // maxEntries bounds a directory's listing.
 const maxEntries = 5000
 
-// hostPath makes a path of the host absolute: ~ and ~/… are the home's, a
-// relative one is base's (the home's when base is "").
+// hostPath makes a path of this machine absolute: ~ and ~/… are the
+// home's, a relative one is base's (the home's when base is "").
 func hostPath(p, base string) string {
 	p = strings.TrimSpace(p)
 	switch {
@@ -174,7 +172,7 @@ func (d *Daemon) pokeAt(path string) {
 	}
 }
 
-// changeable returns a path of the host the user may make, move or
+// changeable returns a path of this machine the user may make, move or
 // delete: absolute, and neither the root of its volume nor the home.
 func changeable(p string) (string, error) {
 	if !filepath.IsAbs(p) {
@@ -238,112 +236,4 @@ func (d *Daemon) fsRename(p proto.FSRenameParams) error {
 	d.pokeAt(from)
 	d.pokeAt(to)
 	return nil
-}
-
-// fsDelete deletes a file or folder, and what is in it.
-func (d *Daemon) fsDelete(p proto.FSDeleteParams) error {
-	path, err := changeable(p.Path)
-	if err != nil {
-		return err
-	}
-	if _, err := os.Lstat(path); err != nil {
-		return err
-	}
-	if err := os.RemoveAll(path); err != nil {
-		return err
-	}
-	d.pokeAt(path)
-	return nil
-}
-
-// maxPaste bounds a pasted file, which comes in a request of a control
-// connection, base64 (proto.MaxLine).
-const maxPaste = 32 << 20
-
-// pasteDir is where files pasted into panes go: a directory of the
-// user's alone, in $XDG_RUNTIME_DIR, else in the temporary directory,
-// which the system empties. Each level is made private, or checked to be:
-// a directory of the shared temporary one that someone else made, or that
-// others may write to, is refused.
-func pasteDir() (string, error) {
-	base := filepath.Join(os.TempDir(), "kero")
-	if uid := os.Getuid(); uid >= 0 {
-		base = filepath.Join(os.TempDir(), fmt.Sprintf("kero-%d", uid))
-	}
-	if rt := os.Getenv("XDG_RUNTIME_DIR"); rt != "" {
-		if st, err := os.Stat(rt); err == nil && st.IsDir() {
-			base = filepath.Join(rt, "kero")
-		}
-	}
-	dir := filepath.Join(base, "paste")
-	for _, d := range []string{base, dir} {
-		if err := privateDir(d); err != nil {
-			return "", err
-		}
-	}
-	return dir, nil
-}
-
-// privateDir makes a directory only its user reaches, or checks that one
-// is: never through a link, never one of another user's.
-func privateDir(dir string) error {
-	st, err := os.Lstat(dir)
-	if errors.Is(err, os.ErrNotExist) {
-		if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
-			return err
-		}
-		st, err = os.Lstat(dir)
-	}
-	if err != nil {
-		return err
-	}
-	if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 || !ownedByUser(st) {
-		return errors.New("the directory for pasted files is not yours alone: " + dir)
-	}
-	if runtime.GOOS != "windows" && st.Mode().Perm()&0o077 != 0 {
-		return os.Chmod(dir, 0o700)
-	}
-	return nil
-}
-
-// pasteFile puts a file pasted into a pane on this machine, where its
-// program reads it, under a name of its own, and lets go of those older
-// than a week.
-func pasteFile(p proto.PasteFileParams) (proto.PasteFile, error) {
-	if len(p.Data) > maxPaste {
-		return proto.PasteFile{}, fmt.Errorf("a pasted file is at most %d MB", maxPaste>>20)
-	}
-	// Its last element, of no directory, with nothing a shell or a system
-	// would take otherwise.
-	name := path.Base(path.Clean("/" + strings.ReplaceAll(p.Name, `\`, "/")))
-	if name == "/" {
-		name = "pasted"
-	}
-	name = strings.Map(func(r rune) rune {
-		if r < ' ' || strings.ContainsRune(`/\:*?"<>|`, r) {
-			return '_'
-		}
-		return r
-	}, name)
-	dir, err := pasteDir()
-	if err != nil {
-		return proto.PasteFile{}, err
-	}
-	now := time.Now()
-	if entries, err := os.ReadDir(dir); err == nil {
-		for _, e := range entries {
-			if info, err := e.Info(); err == nil && now.Sub(info.ModTime()) > 7*24*time.Hour {
-				os.RemoveAll(filepath.Join(dir, e.Name()))
-			}
-		}
-	}
-	sub, err := os.MkdirTemp(dir, now.Format("20060102-150405-"))
-	if err != nil {
-		return proto.PasteFile{}, err
-	}
-	path := filepath.Join(sub, name)
-	if err := os.WriteFile(path, p.Data, 0o600); err != nil {
-		return proto.PasteFile{}, err
-	}
-	return proto.PasteFile{Path: path}, nil
 }

@@ -402,7 +402,7 @@ func TestProjectCommandPersists(t *testing.T) {
 }
 
 // New sessions in a project with a default command start that command unless
-// another command or a browser URL was given.
+// another command was given.
 func TestProjectDefaultCommandInCreate(t *testing.T) {
 	d := testDaemon(t)
 	d.projects[0].Command = "echo hello"
@@ -423,15 +423,6 @@ func TestProjectDefaultCommandInCreate(t *testing.T) {
 	t.Cleanup(func() { d.removeSession(explicit.ID) })
 	if got := explicit.Panes[0].Command; !slices.Equal(got, []string{"echo", "custom"}) {
 		t.Errorf("explicit command = %v, want [echo custom]", got)
-	}
-
-	browser, err := d.create(proto.CreateParams{Project: "pr", URL: "localhost:3000"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { d.removeSession(browser.ID) })
-	if len(browser.Panes[0].Command) != 0 || browser.Panes[0].URL != "http://localhost:3000" {
-		t.Errorf("browser pane = %+v, want URL without command", browser.Panes[0])
 	}
 }
 
@@ -496,10 +487,10 @@ func TestResolveShellAndArgs(t *testing.T) {
 		if wslSpec.wsl != "Ubuntu" || wslSpec.name != "Ubuntu" {
 			t.Fatalf("resolveShell(wsl:Ubuntu) = %+v", wslSpec)
 		}
-		if args := shellSpecArgs(wslSpec, "", "", nil); !slices.Equal(args, []string{"wsl", "-d", "Ubuntu"}) {
+		if args := shellSpecArgs(wslSpec, "", nil); !slices.Equal(args, []string{"wsl", "-d", "Ubuntu"}) {
 			t.Fatalf("wsl args = %v, want [wsl -d Ubuntu]", args)
 		}
-		if args := shellSpecArgs(wslSpec, "", "", []string{"echo", "hi"}); len(args) < 4 || args[2] != "Ubuntu" || args[3] != "--" {
+		if args := shellSpecArgs(wslSpec, "", []string{"echo", "hi"}); len(args) < 4 || args[2] != "Ubuntu" || args[3] != "--" {
 			t.Fatalf("wsl command args = %v", args)
 		}
 		if marksExitSpec(wslSpec) {
@@ -510,7 +501,7 @@ func TestResolveShellAndArgs(t *testing.T) {
 		if cmdSpec.name != "cmd" || cmdSpec.wsl != "" {
 			t.Fatalf("resolveShell(cmd) = %+v", cmdSpec)
 		}
-		if args := shellSpecArgs(cmdSpec, "", "", nil); !slices.Equal(args, []string{"cmd"}) {
+		if args := shellSpecArgs(cmdSpec, "", nil); !slices.Equal(args, []string{"cmd"}) {
 			t.Fatalf("cmd args = %v", args)
 		}
 		psSpec := resolveShell("powershell")

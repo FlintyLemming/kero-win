@@ -60,9 +60,8 @@ func TestDropFilesIntoTree(t *testing.T) {
 	g := &proto.GitInfo{Root: root, Branch: "main", Default: "main"}
 	s.Panes[0].Git, s.Panes[1].Git = g, g
 	a.prefs.Side = sideFiles
-	h := a.hostOf(s.ID)
 	a.side.files.dirs = map[string]*dirList{
-		filesKey(h, root): {entries: []proto.FSEntry{{Name: "docs", Dir: true}, {Name: "README.md"}}},
+		root: {entries: []proto.FSEntry{{Name: "docs", Dir: true}, {Name: "README.md"}}},
 	}
 	tt := ui.NewTester(a.view, 1280, 720)
 	tt.Frame()

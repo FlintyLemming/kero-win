@@ -8,7 +8,7 @@ import (
 	"kero/internal/proto"
 )
 
-// Interrupt asks the daemon of a pid to save and stop, through its event
+// Interrupt asks the kerod of a pid to save and stop, through its event
 // (proto.StopEvent): Windows has no signal for a process without a console.
 func Interrupt(p *os.Process) error {
 	name, err := windows.UTF16PtrFromString(proto.StopEvent(p.Pid))

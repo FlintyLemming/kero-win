@@ -33,7 +33,7 @@ func TestZshResizeKeepsOnePrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(t.TempDir(), "zsh")
-	if err := writeZshenv(dir, ""); err != nil {
+	if err := writeZshenv(dir); err != nil {
 		t.Fatal(err)
 	}
 	env := append([]string{"HOME=" + home, "TERM=xterm-256color", "LANG=C.UTF-8"}, zshEnv(dir)...)
@@ -103,7 +103,7 @@ func TestZshStartupFiles(t *testing.T) {
 			}
 		}
 		dir := filepath.Join(t.TempDir(), "zsh")
-		if err := writeZshenv(dir, ""); err != nil {
+		if err := writeZshenv(dir); err != nil {
 			t.Fatal(err)
 		}
 		cmd := exec.Command(zsh, "-lic", `print -r -- zdotdir:${+ZDOTDIR}:${ZDOTDIR-}`)

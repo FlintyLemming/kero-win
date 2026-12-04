@@ -64,14 +64,10 @@ func claims(frames chan byte) int {
 	}
 }
 
-// The window claims its panes only while the user is at it: focused, on
-// a machine they used just now. A machine they left, its window still
-// focused, takes none, whatever its app does without them.
-func TestClaimShownWhileHere(t *testing.T) {
+// The window claims its panes only while it is focused.
+func TestClaimShownWhileFocused(t *testing.T) {
 	a := testApp(t)
 	fa, fb := attachTerm(t, a, "a"), attachTerm(t, a, "b")
-	idle := time.Duration(0)
-	a.idleTime = func() time.Duration { return idle }
 
 	a.focused = false
 	a.claimShown()
@@ -81,18 +77,13 @@ func TestClaimShownWhileHere(t *testing.T) {
 	a.focused = true
 	a.claimShown()
 	if claims(fa) != 1 || claims(fb) != 1 {
-		t.Error("the user here: not every pane shown claimed")
-	}
-	idle = time.Minute // the user went to another machine
-	a.claimShown()
-	if n := claims(fa) + claims(fb); n != 0 {
-		t.Errorf("the user away: %d claims", n)
+		t.Error("window focused: not every pane shown claimed")
 	}
 }
 
 // A zoomed pane alone is shown, and claimed: the others, sized for the
-// layout when last shown, would take another machine's view's size with
-// a size of none.
+// layout when last shown, would take the quick terminal's size with a
+// size of none.
 func TestClaimShownZoomed(t *testing.T) {
 	a := testApp(t)
 	fa, fb := attachTerm(t, a, "a"), attachTerm(t, a, "b")

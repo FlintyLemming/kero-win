@@ -13,8 +13,6 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
-
-	"kero/internal/clilink"
 )
 
 // ptyProc is a program running in a pseudo console of its own (ConPTY),
@@ -56,10 +54,10 @@ var (
 	procSetConsoleCtrlHandler             = kernel32.NewProc("SetConsoleCtrlHandler")
 )
 
-// allowCtrlC takes Ctrl+C back for the programs the daemon starts: it is
-// started in a process group of its own (detach.Start), which ignores
-// Ctrl+C, and they would too, as what is ignored passes on to children,
-// a console's Ctrl+C then ending nothing (vite, ping -t).
+// allowCtrlC takes Ctrl+C back for the programs the panes start: the app
+// may run in a process group of its own, as whatever started it chose,
+// which ignores Ctrl+C, and they would too, as what is ignored passes on
+// to children, a console's Ctrl+C then ending nothing (vite, ping -t).
 func allowCtrlC() { procSetConsoleCtrlHandler.Call(0, 0) }
 
 // conPTY is a ConPTY's functions: Windows' own, in kernel32, or those of
@@ -97,11 +95,11 @@ func bundledConPTY(dir string) (conPTY, bool) {
 }
 
 // conpty returns the ConPTY panes run in: the one Kero ships next to its
-// executable (resources/windows-*), or next to the app the kero command is
-// a copy of, else Windows' own, as under go test. The one Kero ships is
-// newer, and passes what programs write on as it is: Windows' own drops
-// the mouse modes a program sets before it reads the console in VT input
-// mode, as pi does, which then gets the wheel as the arrow keys.
+// executable (resources/windows-*), else Windows' own, as under go test.
+// The one Kero ships is newer, and passes what programs write on as it
+// is: Windows' own drops the mouse modes a program sets before it reads
+// the console in VT input mode, as pi does, which then gets the wheel as
+// the arrow keys.
 var conpty = sync.OnceValue(func() conPTY {
 	exe, err := os.Executable()
 	if err != nil {
@@ -110,14 +108,8 @@ var conpty = sync.OnceValue(func() conPTY {
 	if real, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = real
 	}
-	dirs := []string{filepath.Dir(exe)}
-	if app := clilink.Target(filepath.Dir(exe)); app != "" {
-		dirs = append(dirs, filepath.Dir(app))
-	}
-	for _, dir := range dirs {
-		if c, ok := bundledConPTY(dir); ok {
-			return c
-		}
+	if c, ok := bundledConPTY(filepath.Dir(exe)); ok {
+		return c
 	}
 	return systemConPTY
 })

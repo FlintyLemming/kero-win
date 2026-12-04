@@ -69,8 +69,6 @@ func settingsIndex() []searchEntry {
 		{"shell", locales.SetScrollback(), "scrollback-limit history buffer lines memory"},
 		{"shell", locales.SetEnvironment(), "env variables path"},
 
-		{"browser", locales.SetBlockAds(), "browser-block-ads browser-filter-list ad blocker adblock trackers filter lists easylist easyprivacy peter lowe fanboy cookie annoyances social china privacy web"},
-
 		{"notifications", locales.SetNotifyWaiting(), "notify-on-waiting attention blocked permission"},
 		{"notifications", locales.SetNotifyDone(), "notify-on-done done complete"},
 		{"notifications", locales.SetNotifyFailed(), "notify-on-error error"},
@@ -78,18 +76,8 @@ func settingsIndex() []searchEntry {
 		{"notifications", locales.SetDockBadge(), "dock-badge count"},
 		{"notifications", locales.SetDockBounce(), "dock-bounce attention"},
 
-		{"cli", locales.SetRemoteControlRow(), "remote-control kero do focus browser automation"},
-		{"cli", locales.SetCliRow(), "cli command line tool install path"},
-		{"cli", locales.SetProgramStatus(), "osc 7501 report progress"},
-
-		{"hosts", locales.SetHosts(), "host hosts remote server ssh tailscale tailnet wsl machine linux devbox -H kero hosts"},
-		{"hosts", locales.SetHostAdd(), "add host address ssh wsl https"},
-		{"hosts", locales.SetHostRemoteControl(), "remote-control host kero do focus"},
-		{"hosts", locales.SetListen(), "listen tailnet tailscale share this computer host port 7373 listen-allow"},
-
 		{"advanced", locales.SetConfigFile(), "configuration ghostty edit file dotfiles"},
-		{"advanced", "kerod", "daemon background service restart sessions"},
-		{"advanced", locales.SetLog(), "kerod log debug"},
+		{"advanced", locales.SetLog(), "log debug"},
 		{"advanced", locales.SetFolder(), "data directory finder"},
 		{"advanced", locales.SetReset(), "defaults reset"},
 	}
@@ -115,7 +103,6 @@ func searchEntries(shortcuts map[string]string) []searchEntry {
 // action by when its title doesn't say it.
 var actionWords = map[string]string{
 	"settings.open":       "preferences options config configure",
-	"cli.install":         "kero command line shell path terminal",
 	"app.quitAll":         "exit quit kill stop end all sessions",
 	"session.new":         "create add tab terminal shell",
 	"session.newHome":     "create add tab terminal shell home directory ~",
@@ -137,8 +124,6 @@ var actionWords = map[string]string{
 	"find.previous":       "search again back",
 	"pane.split.right":    "vertical horizontal side by side new pane",
 	"pane.split.down":     "horizontal vertical below new pane",
-	"pane.browser":        "browser web page url preview localhost open",
-	"browser.address":     "browser web url address go to navigate",
 	"pane.zoom":           "maximize fullscreen focus expand",
 	"pane.next":           "switch focus forward",
 	"pane.previous":       "switch focus back backward",
@@ -162,12 +147,9 @@ var pageWords = map[string]string{
 	"appearance":    "theme color dark light font look",
 	"terminal":      "font cursor scrollback ghostty",
 	"shell":         "env environment variables path command",
-	"browser":       "web ad block adblock trackers privacy",
 	"notifications": "alerts sound badge dock notify",
 	"keyboard":      "shortcuts keybindings keys hotkeys",
-	"cli":           "command line kero cli remote control scripts",
-	"hosts":         "remote ssh server machine tailscale wsl",
-	"advanced":      "config file daemon kerod log reset",
+	"advanced":      "config file log reset",
 }
 
 // matches reports whether every word of a query is in a text.

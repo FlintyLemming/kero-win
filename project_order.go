@@ -10,39 +10,32 @@ import (
 )
 
 // projectDrag is a project dragged by its header in the sidebar to another
-// place among its host's projects.
-type projectDrag struct {
-	host *host
-	id   string
-}
+// place among the projects.
+type projectDrag struct{ id string }
 
-// projectMove is the project being dragged in the sidebar: which, of what
-// host, and the place among the host's projects that it would go to if let
-// go (before the project at that index; the count of them for the end), or
-// -1 for nowhere new.
+// projectMove is the project being dragged in the sidebar: which, and the
+// place among the projects that it would go to if let go (before the
+// project at that index; the count of them for the end), or -1 for
+// nowhere new.
 type projectMove struct {
-	host *host
-	id   string
-	at   int
+	id string
+	at int
 }
 
-// hostProjects returns the ids of a host's projects, in the sidebar's order,
+// projectOrder returns the ids of the projects, in the sidebar's order,
 // which is kerod's.
-func (a *App) hostProjects(h *host) []string {
-	var ids []string
-	for _, p := range a.st.Projects {
-		if a.hostOf(p.ID) == h {
-			ids = append(ids, p.ID)
-		}
+func (a *App) projectOrder() []string {
+	ids := make([]string, len(a.st.Projects))
+	for i, p := range a.st.Projects {
+		ids[i] = p.ID
 	}
 	return ids
 }
 
-// moveProject moves a project to index among its host's projects, at once
-// in the sidebar, then in kerod, which keeps the order.
+// moveProject moves a project to index among the projects, at once in the
+// sidebar, then in kerod, which keeps the order.
 func (a *App) moveProject(id string, index int) {
-	h := a.hostOf(id)
-	ids := a.hostProjects(h)
+	ids := a.projectOrder()
 	from := slices.Index(ids, id)
 	if from < 0 {
 		return
@@ -51,34 +44,20 @@ func (a *App) moveProject(id string, index int) {
 	if index == from {
 		return
 	}
-	a.st.Projects = reorderProjects(a.st.Projects, id, index, func(p proto.Project) bool { return a.hostOf(p.ID) == h })
-	a.call(id, "project.move", proto.MoveProjectParams{ID: id, Index: index}, nil)
+	a.st.Projects = reorderProjects(a.st.Projects, id, index)
+	a.call("project.move", proto.MoveProjectParams{ID: id, Index: index}, nil)
 }
 
-// reorderProjects moves the project id to index among the projects mine
-// tells are of its host, leaving the others where they are: the host's
-// projects take the places they had, in their new order.
-func reorderProjects(all []proto.Project, id string, index int, mine func(proto.Project) bool) []proto.Project {
-	var slots []int
-	var own []proto.Project
-	for i, p := range all {
-		if mine(p) {
-			slots = append(slots, i)
-			own = append(own, p)
-		}
-	}
-	from := slices.IndexFunc(own, func(p proto.Project) bool { return p.ID == id })
+// reorderProjects moves the project id to index among the projects, the
+// others keeping their order.
+func reorderProjects(all []proto.Project, id string, index int) []proto.Project {
+	from := slices.IndexFunc(all, func(p proto.Project) bool { return p.ID == id })
 	if from < 0 {
 		return all
 	}
-	p := own[from]
-	own = slices.Delete(own, from, from+1)
-	own = slices.Insert(own, max(0, min(index, len(own))), p)
-	out := slices.Clone(all)
-	for i, at := range slots {
-		out[at] = own[i]
-	}
-	return out
+	p := all[from]
+	out := slices.Delete(slices.Clone(all), from, from+1)
+	return slices.Insert(out, max(0, min(index, len(out))), p)
 }
 
 // insertionIndex is the index a project at from goes to once put before
@@ -90,20 +69,19 @@ func insertionIndex(from, place int) int {
 	return place
 }
 
-// projectTarget makes a group of the sidebar take a project dragged from
-// its host: over it, the place the project would go to is before the group
-// or after it, by which half of the group the pointer is in; let go, it
-// moves there.
+// projectTarget makes a group of the sidebar take a project dragged: over
+// it, the place the project would go to is before the group or after it,
+// by which half of the group the pointer is in; let go, it moves there.
 func (a *App) projectTarget(grp ui.Element, g group, at int) {
 	if g.project.ID == "" {
 		return
 	}
-	ids := a.hostProjects(g.host)
+	ids := a.projectOrder()
 	here := slices.Index(ids, g.project.ID)
 	if here < 0 {
 		return
 	}
-	if d, over := ui.DragOver[projectDrag](grp); over && d.host == g.host {
+	if d, over := ui.DragOver[projectDrag](grp); over {
 		if _, y, in := grp.PointerPosition(); in {
 			place := here
 			if y > grp.Bounds().H/2 {
@@ -116,7 +94,7 @@ func (a *App) projectTarget(grp ui.Element, g group, at int) {
 			}
 		}
 	}
-	if d, ok := ui.Drop[projectDrag](grp); ok && d.host == g.host && at >= 0 {
+	if d, ok := ui.Drop[projectDrag](grp); ok && at >= 0 {
 		from := slices.Index(ids, d.id)
 		if from >= 0 {
 			id, to := d.id, insertionIndex(from, at)
@@ -125,10 +103,10 @@ func (a *App) projectTarget(grp ui.Element, g group, at int) {
 	}
 }
 
-// projectMenu adds the project's menu its moves among its host's projects.
+// projectMenu adds the project's menu its moves among the projects.
 func (a *App) projectMenu(m *ui.Menu, g group) {
 	id := g.project.ID
-	ids := a.hostProjects(g.host)
+	ids := a.projectOrder()
 	i := slices.Index(ids, id)
 	if id == "" || i < 0 || len(ids) < 2 {
 		return
@@ -151,11 +129,10 @@ func (a *App) projectMenu(m *ui.Menu, g group) {
 	})
 }
 
-// insertionLine shows, in a group of the host whose project is dragged,
-// the place the project would go to: a line in the gap above the group, or
-// below the host's last.
+// insertionLine shows, in a group, the place the project dragged would go
+// to: a line in the gap above the group, or below the last.
 func (a *App) insertionLine(c *ui.Context, pal *palette, g group, gi, at int) {
-	ids := a.hostProjects(g.host)
+	ids := a.projectOrder()
 	here := slices.Index(ids, g.project.ID)
 	if here < 0 {
 		return

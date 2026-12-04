@@ -28,15 +28,11 @@ func topTabsTestApp(t *testing.T) *App {
 		},
 	}
 	a.selected = "s1"
-	a.selectedProject = a.local().name + "\x00p1"
+	a.selectedProject = "p1"
 	for _, s := range a.st.Sessions {
-		a.own(a.local(), s)
 		for _, p := range s.Panes {
 			a.terms[p.ID] = &termEntry{}
 		}
-	}
-	for _, p := range a.st.Projects {
-		a.owner[p.ID] = a.local()
 	}
 	return a
 }
@@ -146,7 +142,6 @@ func TestTopTabsLayoutAndProjectSwitching(t *testing.T) {
 func TestTopTabsEmptyProjectAndNewSession(t *testing.T) {
 	a := topTabsTestApp(t)
 	a.st.Projects = append(a.st.Projects, proto.Project{ID: "p3", Name: "EmptyProj", Dir: "/code/empty"})
-	a.owner["p3"] = a.local()
 
 	created := make(chan proto.CreateParams, 1)
 	cl, stop := projectClient(t, func(method string, raw json.RawMessage) (any, error) {
@@ -428,7 +423,6 @@ func TestTopTabsNewTabRightClickShellMenu(t *testing.T) {
 	a.st.Projects[0].Command = "npm run dev"
 	a.st.Projects[0].Shell = "pwsh"
 	a.st.Projects = append(a.st.Projects, proto.Project{ID: "p3", Name: "EmptyProj", Dir: "/code/empty", Command: "vite", Shell: "pwsh"})
-	a.owner["p3"] = a.local()
 	a.st.Sessions[0].Dir = "/code/alpha/sub"
 	a.st.Sessions[0].Panes[0].Dir = "/code/alpha/sub"
 

@@ -1,7 +1,8 @@
-// Package daemon is kerod: the process that owns every session's
-// pseudo-terminal, so that sessions outlive the app. The app, and the kero
-// CLI, attach to it through a Unix socket; quitting the app detaches it,
-// and opening it again attaches it where it left off.
+// Package daemon is the session engine, which owns every session's
+// pseudo-terminal. It was kerod, a process of its own that outlived the
+// app; it now runs inside the app (Start), which speaks to it as it spoke
+// to kerod, over connections in memory (Daemon.Dial). The sessions end as
+// the app quits, and start again where they were as it opens (restore).
 package daemon
 
 import (
@@ -10,291 +11,188 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/egoist/mygo/plugins/terminal"
 
 	"kero/internal/build"
-	"kero/internal/clilink"
-	"kero/internal/detach"
 	"kero/internal/proto"
 	"kero/internal/settings"
 	"kero/internal/shell"
-	"kero/internal/update"
 )
 
-// Daemon is kerod's state.
+// Daemon is the engine's state.
 type Daemon struct {
 	dir     string
-	exe     string
-	opts    Options
 	started time.Time
 	log     *log.Logger
+	// lock is Kero's directory's while the engine runs (takeLock), logf
+	// the log's file, and marker the file that tells of a run that never
+	// closed.
+	lock, logf *os.File
+	marker     string
 
 	mu       sync.Mutex
 	projects []proto.Project
 	sessions []*session
-	// unrestored are the last daemon's sessions none of whose panes
+	// unrestored are the last run's sessions none of whose panes
 	// started again, as when the terminal's library was missing: saved
 	// as they were, for the next start to try again, rather than lost.
 	unrestored []savedSession
 	panes      map[string]*pane
-	subs       map[*controlConn]struct{}
-	// watchers are the connections that follow the state and notices,
-	// as kero events does, but are no app: no action, select or browser
-	// call goes to them, nor do they count as an app being open.
-	watchers map[*controlConn]struct{}
-	clients  map[*proto.ClientInfo]struct{} // the connections, for kero clients
-	conns    int
-	idleAt   time.Time
-	ending   bool
-	// restarting: kerod stops to start again, as a remote client asked
-	// (proto.KindRestart).
-	restarting bool
-	// asks are the browser calls waiting for the app's answer, by the
-	// number they went out with.
-	asks    map[int64]chan proto.BrowserAnswer
-	lastAsk int64
+	subs       map[*controlConn]struct{} // the app's, which follow the state
 
 	viewed atomic.Pointer[string]
 	// theme is the colors of the client that last told them, which the
 	// panes answer programs' questions about the colors with.
 	theme    atomic.Pointer[terminal.Theme]
 	git      *gitFollow
-	net      *listeners
 	changeCh chan struct{}
 	saveCh   chan struct{}
 	quit     chan struct{}
 	quitOnce sync.Once
+	// saveMu orders the saves, so that an earlier state never lands over
+	// a later one; closed, under it, once Close saved the last.
+	saveMu    sync.Mutex
+	closed    bool
+	closeOnce sync.Once
 }
 
-// Options are how kerod runs.
-type Options struct {
-	// Serve: kerod runs in the foreground, as a service does (kero daemon
-	// serve): it logs to its standard error too, and never exits for being
-	// idle.
-	Serve bool
-	// Listen are network listeners, in place of the configuration's
-	// (remote.ParseListen).
-	Listen []string
-}
+// ErrRunning is Start's error while another engine has Kero's directory:
+// another Kero's, or the kerod of an earlier Kero that did not stop.
+var ErrRunning = errors.New("another Kero runs the sessions")
 
-// Run runs the daemon until it is told to shut down, or, unless it serves
-// (Options.Serve) or listens on the network, has had no session and no
-// client for a while.
-func Run(opts Options) error {
+// lockWait is how long Start waits for another engine to let go of Kero's
+// directory, as that of the Kero an update replaces does as it quits.
+var lockWait = 5 * time.Second
+
+// Start starts the engine in this process: it takes Kero's directory,
+// which one engine at a time has, and starts the sessions of the last
+// run again, as Settings says (restore). Close ends it.
+func Start() (*Daemon, error) {
 	dir := proto.Dir()
 	if err := os.MkdirAll(filepath.Join(dir, "sessions"), 0o700); err != nil {
-		return err
+		return nil, err
 	}
-	logf, err := os.OpenFile(filepath.Join(dir, "kerod.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	// The kerod of an earlier Kero took the same lock.
+	lock, err := takeLock(filepath.Join(dir, "kerod.lock"))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer logf.Close()
+	logf, err := os.OpenFile(filepath.Join(dir, "kero.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		lock.Close()
+		return nil, err
+	}
 	if st, _ := logf.Stat(); st != nil && st.Size() > 4<<20 {
 		logf.Truncate(0)
 	}
-	var logw io.Writer = logf
-	if opts.Serve {
-		logw = io.MultiWriter(logf, os.Stderr)
-	}
-	lg := log.New(logw, "", log.LstdFlags|log.Lmicroseconds)
-	// What an update of the server build on Windows moved aside, which
-	// it could not remove as it ran (update.Replace).
-	if build.Server && runtime.GOOS == "windows" {
-		update.RemoveOld(update.InstallDir())
-	}
+	lg := log.New(logf, "", log.LstdFlags|log.Lmicroseconds)
 
-	// One daemon at a time: the lock is the daemon's while it runs. One
-	// that takes over from a kerod restarting waits for it to let go.
-	lock, err := os.OpenFile(filepath.Join(dir, "kerod.lock"), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return err
-	}
-	defer lock.Close()
-	for wait := time.Now().Add(15 * time.Second); ; {
-		err := lockFile(lock)
-		if err == nil {
-			break
-		}
-		if os.Getenv(takeoverEnv) == "" || time.Now().After(wait) {
-			return errors.New("kerod is already running")
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	os.Unsetenv(takeoverEnv)
-
-	sock := proto.SocketPath()
-	os.Remove(sock)
-	ln, err := listenSocket(sock)
-	if err != nil {
-		return err
-	}
-	defer os.Remove(sock)
-
-	exe := executable()
 	d := &Daemon{
-		dir: dir, exe: exe, opts: opts, started: time.Now(), log: lg,
+		dir: dir, started: time.Now(), log: lg, lock: lock, logf: logf,
+		marker:   filepath.Join(dir, "kero.running"),
 		subs:     map[*controlConn]struct{}{},
-		watchers: map[*controlConn]struct{}{},
-		clients:  map[*proto.ClientInfo]struct{}{},
 		panes:    map[string]*pane{},
 		changeCh: make(chan struct{}, 1),
 		saveCh:   make(chan struct{}, 1),
 		quit:     make(chan struct{}),
-		idleAt:   time.Now(),
 	}
 	d.git = newGitFollow(d)
 	empty := ""
 	d.viewed.Store(&empty)
-	lg.Print("--- daemon run ---")
-	// The daemon lock stays held until Run returns. Only its owner reads or
-	// changes this marker; a rejected second daemon must leave it alone.
-	runMarker := filepath.Join(dir, "kerod.running")
-	if _, err := os.Stat(runMarker); err == nil {
-		lg.Print("previous daemon exit was unclean")
+	lg.Print("--- run ---")
+	// The marker stays while the engine runs, and after a run that never
+	// closed, as when the app crashed. Only the engine holding the lock
+	// reads or changes it.
+	if _, err := os.Stat(d.marker); err == nil {
+		lg.Print("the previous run did not close")
 	} else if !os.IsNotExist(err) {
-		lg.Printf("reading daemon run marker: %v", err)
+		lg.Printf("reading the run marker: %v", err)
 	}
-	if err := os.WriteFile(runMarker, nil, 0o600); err != nil {
-		lg.Printf("recording daemon run: %v", err)
+	if err := os.WriteFile(d.marker, nil, 0o600); err != nil {
+		lg.Printf("recording the run: %v", err)
 	}
-	lg.Printf("kerod %d started (Kero %s, pid %d, %s)", proto.Version, build.Version(), os.Getpid(), exe)
-	d.linkCLI()
-	// The listeners first: Tailscale Serve's socket takes a umask of its
-	// own, which no program kerod starts may get.
-	d.net = d.listen()
+	lg.Printf("Kero %s started (protocol %d, pid %d)", build.Version(), proto.Version, os.Getpid())
+	d.writeZshenv()
 	d.restore()
-
-	signal.Ignore(syscall.SIGPIPE)
-	// SIGHUP is caught, on a channel nothing reads, not ignored: kerod
-	// outlives it either way, but an ignored signal stays ignored across
-	// exec, so a pane's programs would ignore their hangup too. A caught
-	// one is back to its default in a child.
-	signal.Notify(make(chan os.Signal, 1), syscall.SIGHUP)
-	sigs := make(chan os.Signal, 1)
-	signal.Notify(sigs, syscall.SIGTERM, syscall.SIGINT)
-	notifyStop(sigs)
-	go func() {
-		s := <-sigs
-		lg.Printf("%v: saving and exiting", s)
-		d.saveHistories(true)
-		d.saveState()
-		d.stop()
-	}()
 
 	go d.broadcastLoop()
 	go d.saveLoop()
 	go d.tickLoop()
 	go d.git.loop()
-	uid := os.Getuid()
-	go func() {
-		for {
-			conn, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			// The socket is its user's: anyone else's process, as root's
-			// that can reach any file, is refused.
-			if p := peerUID(conn); p >= 0 && uid >= 0 && p != uid {
-				lg.Printf("refused a connection of uid %d", p)
-				conn.Close()
-				continue
-			}
-			go d.serve(conn, identity{peer: localPeer(conn), via: "unix"})
+	return d, nil
+}
+
+// takeLock takes the lock of Kero's directory, waiting a while for
+// another engine to let go of it.
+func takeLock(path string) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	for deadline := time.Now().Add(lockWait); lockFile(f) != nil; {
+		if time.Now().After(deadline) {
+			f.Close()
+			return nil, ErrRunning
 		}
-	}()
-	<-d.quit
-	ln.Close()
-	d.net.close()
-	// Do not defer this: a panic or forced exit must leave the marker behind.
-	if err := os.Remove(runMarker); err != nil && !os.IsNotExist(err) {
-		lg.Printf("clearing daemon run marker: %v", err)
+		time.Sleep(50 * time.Millisecond)
 	}
-	if d.restarting {
-		d.successor()
-	}
-	return nil
+	return f, nil
 }
 
-// takeoverEnv tells a kerod that starts as another restarts to wait for
-// its lock.
-const takeoverEnv = "KERO_TAKEOVER"
-
-// successor starts the kerod that follows this one, as it restarts: the
-// service's, which its manager starts again, else one of this executable,
-// which waits for this one to let go of the lock, and restores its
-// sessions.
-func (d *Daemon) successor() {
-	if underService() {
-		return
-	}
-	cmd := exec.Command(d.exe, os.Args[1:]...)
-	cmd.Dir = proto.Home()
-	cmd.Env = append(os.Environ(), takeoverEnv+"=1")
-	if _, err := detach.Start(cmd); err != nil {
-		d.log.Printf("restarting: %v", err)
-	}
+// Close ends the engine, as the app quits: it saves the sessions, which
+// the next run starts again, and lets go of Kero's directory. Their
+// programs end with the app.
+func (d *Daemon) Close() {
+	d.closeOnce.Do(func() {
+		d.stop()
+		d.saveHistories(true)
+		d.saveState()
+		d.saveMu.Lock()
+		// What changes from now on, as the programs end with the app, is
+		// not what the next run starts again.
+		d.closed = true
+		d.saveMu.Unlock()
+		if err := os.Remove(d.marker); err != nil && !os.IsNotExist(err) {
+			d.log.Printf("clearing the run marker: %v", err)
+		}
+		d.log.Print("closed")
+		d.lock.Close()
+		d.logf.Close()
+	})
 }
 
-// underService reports whether a service manager runs kerod, which starts
-// it again as it exits: the unit and the agent of kero daemon
-// install-service say so.
-func underService() bool { return os.Getenv("KERO_SERVICE") == "1" }
-
-// localPeer names the process at the other end of the socket.
-func localPeer(c net.Conn) string {
-	if uid := peerUID(c); uid >= 0 {
-		return fmt.Sprintf("uid %d", uid)
+// Dial opens a connection to the engine (client.Dialer), in memory, which
+// it serves as kerod served those of its socket.
+func (d *Daemon) Dial() (net.Conn, error) {
+	select {
+	case <-d.quit:
+		return nil, net.ErrClosed
+	default:
 	}
-	return "local"
+	here, there := pipe()
+	go d.serve(there)
+	return here, nil
 }
 
 func (d *Daemon) stop() { d.quitOnce.Do(func() { close(d.quit) }) }
 
-// linkCLI keeps bin/kero pointing at this executable (package clilink),
-// which sessions have on their PATH: the kero CLI, for scripts to drive
-// other sessions.
-// executable is this program's path, links resolved: started through the
-// CLI's link (bin/kero), as a bridge over SSH is, os.Executable on macOS
-// names the link, beside which the app's libraries are not, and linking
-// the CLI to it would make the link point at itself.
-func executable() string {
-	exe, err := os.Executable()
-	if err != nil {
-		return ""
-	}
-	if real, err := filepath.EvalSymlinks(exe); err == nil {
-		return real
-	}
-	return exe
-}
-
-func (d *Daemon) linkCLI() {
+// writeZshenv writes Kero's .zshenv, which marks zsh's prompts (zshDir).
+func (d *Daemon) writeZshenv() {
 	if dir := d.zshDir(); dir != "" {
-		if err := writeZshenv(dir, d.binFirst()); err != nil {
+		if err := writeZshenv(dir); err != nil {
 			d.log.Printf("writing zsh's startup file: %v", err)
 		}
-	}
-	if d.exe == "" {
-		return
-	}
-	if err := clilink.Link(d.exe, filepath.Join(d.dir, "bin")); err != nil {
-		d.log.Printf("linking the CLI: %v", err)
 	}
 }
 
@@ -324,18 +222,20 @@ func (d *Daemon) notice(n proto.Notice) {
 	d.broadcastLocked(proto.Message{Event: "notice", Notice: &n})
 }
 
-// broadcastLocked sends m to the apps and the watchers; d.mu is held.
+// broadcastLocked sends m to the apps; d.mu is held.
 func (d *Daemon) broadcastLocked(m proto.Message) {
 	for c := range d.subs {
 		c.event(m)
 	}
-	for c := range d.watchers {
-		c.watchEvent(m)
-	}
 }
 
 func (d *Daemon) broadcastLoop() {
-	for range d.changeCh {
+	for {
+		select {
+		case <-d.changeCh:
+		case <-d.quit:
+			return
+		}
 		// Coalesce a burst of changes into one message.
 		time.Sleep(25 * time.Millisecond)
 		select {
@@ -343,8 +243,7 @@ func (d *Daemon) broadcastLoop() {
 		default:
 		}
 		// The state is taken under the lock it goes out under, so that
-		// the states a connection gets are in order: a watcher tells
-		// changes from the difference of two.
+		// the states a connection gets are in order.
 		d.mu.Lock()
 		st := d.stateLocked()
 		d.broadcastLocked(proto.Message{Event: "state", State: &st})
@@ -355,18 +254,18 @@ func (d *Daemon) broadcastLoop() {
 func (d *Daemon) tickLoop() {
 	t := time.NewTicker(400 * time.Millisecond)
 	defer t.Stop()
-	for now := range t.C {
+	for {
+		var now time.Time
+		select {
+		case now = <-t.C:
+		case <-d.quit:
+			return
+		}
 		d.mu.Lock()
 		panes := make([]*pane, 0, len(d.panes))
 		for _, p := range d.panes {
 			panes = append(panes, p)
 		}
-		// A server, or a kerod others reach over the network, stays.
-		idle := len(d.sessions) == 0 && d.conns == 0 && !d.opts.Serve && !d.net.active()
-		if !idle {
-			d.idleAt = now
-		}
-		idleFor := now.Sub(d.idleAt)
 		d.mu.Unlock()
 		changed := false
 		for _, s := range panes {
@@ -376,12 +275,6 @@ func (d *Daemon) tickLoop() {
 		}
 		if changed {
 			d.changed()
-		}
-		// Nothing to keep: go, rather than linger in the background.
-		if idle && idleFor > 30*time.Second {
-			d.log.Printf("idle: exiting")
-			d.stop()
-			return
 		}
 	}
 }
@@ -504,7 +397,7 @@ func (d *Daemon) environment(sid, pid, shell string, extra []string) []string {
 		switch {
 		case k == "TERM_PROGRAM", k == "TERM_PROGRAM_VERSION", k == "TERM_SESSION_ID",
 			k == "ITERM_SESSION_ID", k == "WINDOWID", k == "KITTY_WINDOW_ID", k == "LC_TERMINAL", k == "LC_TERMINAL_VERSION",
-			k == "KERO_SESSION", k == "KERO_PANE", k == "KERO_HOST", k == "KERO_ZDOTDIR", k == takeoverEnv, k == "KERO_SERVICE", k == "INVOCATION_ID", k == "MYGO_GHOSTTY_VT", k == "TMUX", k == "TMUX_PANE",
+			k == "KERO_SOCKET", k == "KERO_SESSION", k == "KERO_PANE", k == "KERO_HOST", k == "KERO_ZDOTDIR", k == "INVOCATION_ID", k == "MYGO_GHOSTTY_VT", k == "TMUX", k == "TMUX_PANE",
 			strings.HasPrefix(k, "GHOSTTY_"),
 			strings.HasPrefix(k, "VSCODE_"), strings.HasPrefix(k, "__CF"), k == "XPC_SERVICE_NAME":
 			continue
@@ -531,23 +424,17 @@ func (d *Daemon) environment(sid, pid, shell string, extra []string) []string {
 	set("TERM_PROGRAM_VERSION=" + ghosttyVersion)
 	set("LC_TERMINAL=kero")
 	set(fmt.Sprintf("LC_TERMINAL_VERSION=%d", proto.Version))
-	// The shell the pane runs, not the one whoever started kerod had. On
+	// The shell the pane runs, not the one whoever started Kero had. On
 	// Windows, only a POSIX shell's: programs there take $SHELL for one.
 	if runtime.GOOS != "windows" || posixShell(shellName(shell)) {
 		set("SHELL=" + shell)
 	}
-	set("KERO_SESSION=" + sid)
-	set("KERO_PANE=" + pid)
-	set("KERO_SOCKET=" + proto.SocketPath())
 	if os.Getenv("LANG") == "" && os.Getenv("LC_ALL") == "" && os.Getenv("LC_CTYPE") == "" {
 		set("LANG=en_US.UTF-8")
 	}
-	// The CLI, after what the user's profile puts first.
-	path := os.Getenv("PATH")
-	if path == "" && runtime.GOOS != "windows" {
-		path = "/usr/bin:/bin:/usr/sbin:/sbin"
+	if os.Getenv("PATH") == "" && runtime.GOOS != "windows" {
+		set("PATH=/usr/bin:/bin:/usr/sbin:/sbin")
 	}
-	set("PATH=" + path + string(os.PathListSeparator) + filepath.Join(d.dir, "bin"))
 	for _, kv := range settings.Load().Env {
 		if strings.Contains(kv, "=") {
 			set(kv)
@@ -613,29 +500,8 @@ func (c *controlConn) event(m proto.Message) {
 	}
 }
 
-// watchEvent queues an event for a watcher, which tells changes from
-// each state and notice in turn: one far behind is cut off, as a stalled
-// write cuts it off, rather than left to miss some without knowing.
-func (c *controlConn) watchEvent(m proto.Message) {
-	select {
-	case c.out <- m:
-	default:
-		if c.conn != nil {
-			c.conn.Close()
-		}
-	}
-}
-
-// identity is who a connection comes from, as kero clients shows it.
-type identity struct {
-	peer string // "uid 501", "alice@example.com"
-	via  string // "unix", "tailnet", "tailnet-serve"
-	// client is what the client said it is, for a remote connection.
-	client string
-}
-
-// serve serves a connection of the socket.
-func (d *Daemon) serve(conn net.Conn, id identity) {
+// serve serves a connection of the app's (Dial).
+func (d *Daemon) serve(conn net.Conn) {
 	defer conn.Close()
 	r := bufio.NewReaderSize(conn, 64<<10)
 	conn.SetReadDeadline(time.Now().Add(15 * time.Second))
@@ -644,56 +510,24 @@ func (d *Daemon) serve(conn net.Conn, id identity) {
 		return
 	}
 	conn.SetReadDeadline(time.Time{})
-	d.serveHello(conn, r, line, id)
+	d.serveHello(conn, r, line)
 }
 
 // serveHello serves a connection, after its Hello, line, which r reads
 // on from.
-func (d *Daemon) serveHello(conn net.Conn, r *bufio.Reader, line []byte, id identity) {
-	d.mu.Lock()
-	d.conns++
-	d.mu.Unlock()
-	defer func() {
-		d.mu.Lock()
-		d.conns--
-		d.mu.Unlock()
-	}()
+func (d *Daemon) serveHello(conn net.Conn, r *bufio.Reader, line []byte) {
 	defer conn.Close()
 
 	var hello proto.Hello
 	if err := json.Unmarshal(line, &hello); err != nil {
 		return
 	}
-	// A bridge on this machine passes on a remote client's connection,
-	// saying who it is, which kero clients shows as the bridge claims it:
-	// only a bridge's ways, ssh and wsl. A listener's own say is the only
-	// one of a connection it took.
-	if id.via == "unix" && (hello.Via == "ssh" || hello.Via == "wsl") {
-		id = identity{peer: hello.Peer, via: hello.Via, client: hello.Client}
-		if id.peer == "" {
-			id.peer = localPeer(conn)
-		}
-	}
-	welcome := proto.Welcome{Version: proto.Version, PID: os.Getpid(), Started: d.started.UnixMilli(), App: build.Version(), Build: build.Daemon}
+	welcome := proto.Welcome{Version: proto.Version, PID: os.Getpid(), Started: d.started.UnixMilli()}
 	if hello.Version != proto.Version {
 		welcome.Error = fmt.Sprintf("kerod speaks protocol %d, the client %d", proto.Version, hello.Version)
 		json.NewEncoder(conn).Encode(welcome)
 		return
 	}
-	info := &proto.ClientInfo{Kind: hello.Kind, Peer: id.peer, Via: id.via, Client: id.client, Since: time.Now().UnixMilli()}
-	if info.Kind != "attach" {
-		info.Kind = "control"
-	} else {
-		info.Session = hello.Session
-	}
-	d.mu.Lock()
-	d.clients[info] = struct{}{}
-	d.mu.Unlock()
-	defer func() {
-		d.mu.Lock()
-		delete(d.clients, info)
-		d.mu.Unlock()
-	}()
 	switch hello.Kind {
 	case "attach":
 		d.serveAttach(conn, r, hello, welcome)
@@ -701,18 +535,6 @@ func (d *Daemon) serveHello(conn net.Conn, r *bufio.Reader, line []byte, id iden
 		json.NewEncoder(conn).Encode(welcome)
 		d.serveControl(conn, r)
 	}
-}
-
-// clientList lists the connections, the oldest first.
-func (d *Daemon) clientList() []proto.ClientInfo {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	out := make([]proto.ClientInfo, 0, len(d.clients))
-	for c := range d.clients {
-		out = append(out, *c)
-	}
-	slices.SortFunc(out, func(a, b proto.ClientInfo) int { return int(a.Since - b.Since) })
-	return out
 }
 
 func (d *Daemon) serveAttach(conn net.Conn, r *bufio.Reader, hello proto.Hello, welcome proto.Welcome) {
@@ -783,7 +605,6 @@ func (d *Daemon) serveControl(conn net.Conn, r *bufio.Reader) {
 	defer func() {
 		d.mu.Lock()
 		delete(d.subs, c)
-		delete(d.watchers, c)
 		d.mu.Unlock()
 	}()
 	go func() {

@@ -29,7 +29,7 @@ func resolveShell(override string) shellSpec {
 	return shellSpec{exe: exe, name: shellName(exe)}
 }
 
-func shellSpecArgs(spec shellSpec, bin, zdot string, command []string) []string {
+func shellSpecArgs(spec shellSpec, zdot string, command []string) []string {
 	if spec.wsl != "" {
 		if len(command) == 0 {
 			return []string{"wsl", "-d", spec.wsl}
@@ -37,7 +37,7 @@ func shellSpecArgs(spec shellSpec, bin, zdot string, command []string) []string 
 		script := shellJoin("sh", command) + `; exec "${SHELL:-/bin/sh}" -l`
 		return []string{"wsl", "-d", spec.wsl, "--", "sh", "-lc", script}
 	}
-	return shellArgs(spec.exe, bin, zdot, command)
+	return shellArgs(spec.exe, zdot, command)
 }
 
 func marksExitSpec(spec shellSpec) bool {
@@ -66,9 +66,8 @@ func posixShell(name string) bool {
 }
 
 // shellArgs is the argv that starts shell, running command first when set,
-// with bin first on PATH when set (binFirst), and zsh's startup files from
-// zdot when set (zshDir).
-func shellArgs(shell, bin, zdot string, command []string) []string {
+// with zsh's startup files from zdot when set (zshDir).
+func shellArgs(shell, zdot string, command []string) []string {
 	name := shellName(shell)
 	switch {
 	case name == "pwsh" || name == "powershell":
@@ -86,9 +85,6 @@ func shellArgs(shell, bin, zdot string, command []string) []string {
 			// Windows takes argv[0] from the path: no "-bash" there.
 			return []string{name, "-l", "-i"}
 		}
-		if bin != "" && name == "fish" {
-			return []string{"-" + name, "-C", fishBinFirst(bin)}
-		}
 		return []string{"-" + name}
 	}
 	// The command runs in an interactive login shell, so that it finds
@@ -103,22 +99,11 @@ func shellArgs(shell, bin, zdot string, command []string) []string {
 		// Kero's .zshenv gave the user's ZDOTDIR back.
 		again = "exec env ZDOTDIR=" + shellQuote(name, zdot) + " " + shellQuote(name, shell) + " -l"
 	}
-	pre := ""
-	if bin != "" {
-		if name == "fish" {
-			again += " -C " + shellQuote(name, fishBinFirst(bin))
-		} else {
-			pre = "PATH=" + shellQuote(name, bin) + `:"$PATH"; `
-		}
-	}
-	script := pre + shellJoin(name, command) + `; printf '\033]133;D;%s\007' ` + status + "; " + again
+	script := shellJoin(name, command) + `; printf '\033]133;D;%s\007' ` + status + "; " + again
 	if name == "fish" {
 		// fish leaves job control off for -c, so the command would run in
 		// the shell's process group, where tick doesn't see it.
 		script = "status job-control full; " + script
-		if bin != "" {
-			return []string{name, "-l", "-i", "-C", fishBinFirst(bin), "-c", script}
-		}
 	}
 	return []string{name, "-l", "-i", "-c", script}
 }
@@ -172,8 +157,8 @@ func shellQuote(shell, s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// oneLine tells a command given as one line, as `kero new -- "npm run
-// dev"` gives it, which the shell runs as it is.
+// oneLine tells a command given as one line, as a project's default
+// command, "npm run dev", is, which the shell runs as it is.
 func oneLine(args []string) bool {
 	return len(args) == 1 && strings.ContainsAny(args[0], " ;|&")
 }

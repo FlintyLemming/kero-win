@@ -32,8 +32,8 @@ type edited struct {
 type editTarget struct {
 	kind   string // sideFiles, or sideChanges for a diff's
 	name   string // as prompts say it
-	pane   string // a pane of the host the file is on
-	path   string // the file, on the host
+	pane   string // the pane the file was opened from
+	path   string // the file
 	hash   *string
 	buf    *editor.Buffer
 	edits  *edited
@@ -55,7 +55,7 @@ func (a *App) fileTarget(fv *fileView) editTarget {
 
 // diffTarget is the new side of a file's diff.
 func (a *App) diffTarget(sf *sideFile) editTarget {
-	t := editTarget{kind: sideChanges, name: pathBase(sf.f.Path), pane: sf.pane, path: a.hostOf(sf.pane).joinPath(sf.root, sf.f.Path),
+	t := editTarget{kind: sideChanges, name: pathBase(sf.f.Path), pane: sf.pane, path: joinPath(sf.root, sf.f.Path),
 		hash: &sf.hash, edits: &sf.edits, reload: func() { a.fetchFile(sf, "") }}
 	if sf.d != nil && !sf.patch {
 		t.buf = sf.d.New
@@ -138,7 +138,7 @@ func (a *App) saveTargets(ts []editTarget, then func()) {
 // overwrite it, or to discard the edits; one kerod couldn't write keeps
 // its edits, as a toast says. done reports whether it was saved.
 func (a *App) saveText(t editTarget, force bool, done func(ok bool)) {
-	cl := a.hostOf(t.pane).cl
+	cl := a.local().cl
 	if cl == nil || t.buf == nil {
 		done(false)
 		return

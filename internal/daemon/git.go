@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
@@ -298,21 +297,4 @@ func (d *Daemon) gitText(p proto.GitParams) (proto.GitText, error) {
 		return proto.GitText{Hash: t.Hash, Same: true}, nil
 	}
 	return proto.GitText{Old: t.Old, New: t.New, Hash: t.Hash, Binary: t.Binary, Large: t.Large, Patch: t.Patch}, nil
-}
-
-// gitPatch returns a pane's worktree's changes since a base as git diff
-// prints them.
-func (d *Daemon) gitPatch(p proto.GitParams) (proto.ReadResult, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	_, r, rev, _, err := d.gitOf(ctx, p.Pane, p.Base)
-	if err != nil {
-		return proto.ReadResult{}, err
-	}
-	var paths []string
-	if p.Path != "" {
-		paths = append(paths, strings.TrimPrefix(p.Path, "./"))
-	}
-	text, err := r.Patch(ctx, rev, "", paths...)
-	return proto.ReadResult{Text: text}, err
 }

@@ -44,8 +44,8 @@ func TestRestoreCommand(t *testing.T) {
 
 // Sessions that took their project's default command run it again after
 // kerod restarts, as the project has it then; a split, a session started
-// without the project's defaults, with a command of its own or on a page
-// comes back as it did.
+// without the project's defaults or with a command of its own comes back
+// as it did.
 func TestRestoreRunsProjectCommand(t *testing.T) {
 	d := testDaemon(t)
 	t.Cleanup(func() { endPanes(d) })
@@ -80,7 +80,6 @@ func TestRestoreRunsProjectCommand(t *testing.T) {
 	}
 	plain := create(proto.CreateParams{Project: "pr", Shell: sh, NoDefaults: true})
 	own := create(proto.CreateParams{Project: "pr", Command: []string{"echo", "own"}})
-	page := create(proto.CreateParams{Project: "pr", URL: "localhost:3000"})
 	waitDir(t, filepath.Join(dir, "created"))
 
 	// The project's default command changes, then kerod ends.
@@ -97,7 +96,7 @@ func TestRestoreRunsProjectCommand(t *testing.T) {
 	saved := savedPanes(t, d)
 	for id, want := range map[string]bool{
 		before.Panes[0].ID: true, took.Panes[0].ID: true,
-		splitID: false, plain.Panes[0].ID: false, own.Panes[0].ID: false, page.Panes[0].ID: false,
+		splitID: false, plain.Panes[0].ID: false, own.Panes[0].ID: false,
 	} {
 		if sp, ok := saved[id]; !ok || sp.ProjectCommand != want {
 			t.Errorf("saved pane %s: %+v, want ProjectCommand %v", id, sp, want)
@@ -119,7 +118,6 @@ func TestRestoreRunsProjectCommand(t *testing.T) {
 		{"split", splitID, false, nil},
 		{"without defaults", plain.Panes[0].ID, false, nil},
 		{"own command", own.Panes[0].ID, false, []string{"echo", "own"}},
-		{"page", page.Panes[0].ID, false, nil},
 	} {
 		p := r.panes[tc.id]
 		if p == nil {

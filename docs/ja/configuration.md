@@ -31,12 +31,6 @@ keybind = cmd+shift+d=pane.split.down
 
 ファイルには変更したものだけを書けば十分です。それ以外はデフォルトのままです。
 
-```sh
-kero config edit              # $EDITOR で開く
-kero config show              # すべてのキーと現在の値
-kero config check             # 不明なキー、不正な値、agents.toml の問題を報告
-```
-
 ## 一般
 
 | キー                    | デフォルト | 説明                                                          |
@@ -46,8 +40,8 @@ kero config check             # 不明なキー、不正な値、agents.toml の
 | `sidebar-rows`          | `detailed` | サイドバーでのセッションの表示: `detailed` はステータスメッセージ、なければブランチと変更を 2 行目に表示、`compact` は 1 行で表示 |
 | `sidebar-session-count` | `true`    | サイドバーのプロジェクト名の横に、含まれるセッションの数を表示 |
 | `focus-follows-mouse`   | `false`    | ポインタが入ったペインにフォーカスを移す                      |
-| `confirm-close`         | `true`     | プログラムが実行中のペインを閉じる前に確認する                |
-| `restore-sessions`      | `true`     | 再起動のあとなど kerod が再起動したら、セッションを再び開始する |
+| `confirm-close`         | `true`     | プログラムが実行中のペインを閉じる前、またはその間に Kero を終了する前に確認する |
+| `restore-sessions`      | `true`     | Kero を開いたとき、セッションをスクロールバックとともに再び開始する |
 | `resume-agents`         | `true`     | セッションの再開時に、各ペインで動いていたエージェントの会話を再開する |
 | `session-history`       | `false`    | 終了したエージェントの会話をサイドバーに一覧し、再開やアーカイブができるようにする（[詳細](./sessions.md#ended-sessions)） |
 | `macos-show-app-icon`   | `dock-and-menubar` | macOS で Kero のアイコンを表示する場所: `dock-and-menubar`、`dock`、`menubar`。メニューバーに表示している間は、ウインドウを閉じても Kero はそこで動き続ける。Windows と Linux では常に通知領域に表示し、ウインドウを閉じても同じく動き続ける |
@@ -107,23 +101,6 @@ kero config check             # 不明なキー、不正な値、agents.toml の
 | `dock-badge`        | `true`     | 対応が必要なセッションの数を Dock アイコンに表示する |
 | `dock-bounce`       | `false`    | セッションが対応を求めたときに Dock アイコンを 1 回弾ませる |
 
-## エージェント
-
-| キー             | デフォルト | 説明                                                |
-| ---------------- | ---------- | --------------------------------------------------- |
-| `remote-control` | `true`     | `kero do` と `kero focus` によるアプリの操作を許可する |
-
-## ホスト
-
-アプリにセッションを表示し、`kero -H` で接続する、ほかのマシン。[リモートホスト](./remote.md)を参照してください。
-
-| キー           | デフォルト | 説明 |
-| -------------- | ---------- | ---- |
-| `host`         |            | `name=address` 形式のホスト: SSH なら `me@devbox` や `ssh://…`、WSL なら `wsl://distro`、kerod の tailnet リスナーなら `http(s)://…`。後ろに ` remote-control` を付けるとそのプログラムにアプリの操作を許可し、` color=teal`（red、orange、amber、green、teal、blue、purple、pink）を付けるとそのセッションに色を付けられる。ホストごとに繰り返して指定する |
-| `listen`       |            | ほかのマシンの Kero からこのマシンへの接続を許可する: Tailscale アドレスで待ち受けるなら `tailnet://:7373`、Tailscale Serve なら `tailnet-serve://`。それぞれ繰り返して指定する |
-| `listen-allow` |            | マシンの所有者以外に接続を許可する相手: tailnet のログイン、`tag:name`、または tailnet 上の誰でもなら `*`。それぞれ繰り返して指定する |
-| `remote-updates` | `false`  | ほかのマシンの Kero が、ここの Kero アプリをそのバージョンにアップデートすることを許可する（アプリは再起動する） |
-
 ## Git
 
 | キー          | デフォルト | 説明                                                                                              |
@@ -133,34 +110,6 @@ kero config check             # 不明なキー、不正な値、agents.toml の
 | `wrap-lines`  | `false`    | 差分とファイルタブで開いたファイルの長い行を、横にスクロールせずに折り返す                           |
 | `worktree-base` | `default` | [セッション専用のワークツリー](./changes.md#sessions-in-their-own-worktree)の起点: リポジトリのデフォルトブランチ `default`、または今いるセッションのブランチ `current` |
 | `worktree-dir` |           | セッション専用のワークツリーを置く場所。それぞれリポジトリ名の下に置かれます。空ならリポジトリ内の `.kero/worktrees` |
-
-<a id="browser"></a>
-
-## ブラウザ
-
-| キー                  | デフォルト                 | 説明                                                                                |
-| --------------------- | -------------------------- | ----------------------------------------------------------------------------------- |
-| `browser-block-ads`   | `true`                     | ブラウザペインで[広告とトラッカーをブロック](./panes.md#blocking-ads)する           |
-| `browser-filter-list` | `easylist`、`easyprivacy`  | ブロックに使うフィルタリスト。リストごとに繰り返す。空欄ならなし                    |
-
-`browser-filter-list` には、Kero が提供するリストの名前か、Adblock Plus 構文の任意のリストの `https://` URL を指定します:
-
-| 名前               | リスト                                                              |
-| ------------------ | ------------------------------------------------------------------- |
-| `easylist`         | EasyList: 広告                                                      |
-| `easyprivacy`      | EasyPrivacy: トラッカーとアクセス解析                               |
-| `peter-lowe`       | Peter Lowe's list: 広告とトラッカーのサーバー                       |
-| `easylist-china`   | EasyList China: 中国語サイトの広告                                  |
-| `fanboy-cookie`    | EasyList Cookie List: Cookie の通知と同意バナー                     |
-| `fanboy-social`    | Fanboy's Social Blocking List: ソーシャルメディアのボタンと埋め込み |
-| `fanboy-annoyance` | Fanboy's Annoyance List: ポップアップと勧誘。上の 2 つも含む        |
-
-```ini
-browser-filter-list = easylist
-browser-filter-list = easyprivacy
-browser-filter-list = fanboy-cookie
-browser-filter-list = https://example.com/my-filters.txt
-```
 
 <a id="keyboard"></a>
 
@@ -174,4 +123,4 @@ keybind = cmd+k=palette.open
 keybind = cmd+b=unbind
 ```
 
-すべてのアクション ID は `kero actions` で確認できます。デフォルトは[キーボードショートカット](./shortcuts.md)を参照してください。
+すべてのアクション ID とデフォルトのキーは、[キーボードショートカット](./shortcuts.md)を参照してください。

@@ -31,12 +31,6 @@ keybind = cmd+shift+d=pane.split.down
 
 The file only needs what you change. Everything else keeps its default.
 
-```sh
-kero config edit              # open it in $EDITOR
-kero config show              # every key with its current value
-kero config check             # report unknown keys and bad values, and agents.toml's
-```
-
 ## General
 
 | Key                     | Default   | Description                                                   |
@@ -46,8 +40,8 @@ kero config check             # report unknown keys and bad values, and agents.t
 | `sidebar-rows`          | `detailed` | How the sidebar shows a session: `detailed`, with its status message, else its branch and changes, on a second line; or `compact`, on one line |
 | `sidebar-session-count` | `true`    | Show, beside a project's name in the sidebar, how many sessions it holds |
 | `focus-follows-mouse`   | `false`   | Focus the pane the pointer moves into                         |
-| `confirm-close`         | `true`    | Ask before closing a pane that a program is running in        |
-| `restore-sessions`      | `true`    | Start sessions again after kerod restarts, as after a reboot  |
+| `confirm-close`         | `true`    | Ask before closing a pane that a program is running in, or quitting Kero while one runs |
+| `restore-sessions`      | `true`    | Start sessions again, under their scrollback, as Kero opens   |
 | `resume-agents`         | `true`    | As sessions start again, resume the conversation of the agent each pane ran |
 | `session-history`       | `false`   | List the agents' ended conversations in the sidebar, to resume or archive ([more](./sessions.md#ended-sessions)) |
 | `macos-show-app-icon`   | `dock-and-menubar` | Where Kero's icon shows on macOS: `dock-and-menubar`, `dock` or `menubar`. While it's in the menu bar, closing the window keeps Kero running there. Windows and Linux always show it in the notification area, where closing the window does the same |
@@ -113,23 +107,6 @@ terminal, such as Powerlevel10k's, would leave a copy behind at each width.
 | `dock-badge`        | `true`  | Show how many sessions need you on the Dock icon |
 | `dock-bounce`       | `false` | Bounce the Dock icon once when a session comes to need you |
 
-## Agents
-
-| Key              | Default | Description                                         |
-| ---------------- | ------- | --------------------------------------------------- |
-| `remote-control` | `true`  | Let `kero do` and `kero focus` drive the app        |
-
-## Hosts
-
-Other machines whose sessions the app shows, and `kero -H` reaches. See [Remote Hosts](./remote.md).
-
-| Key            | Default | Description |
-| -------------- | ------- | ----------- |
-| `host`         |         | A host, as `name=address`: `me@devbox` or `ssh://…` over SSH, `wsl://distro`, `http(s)://…` for kerod's tailnet listener. Add ` remote-control` after it to let its programs drive the app, and ` color=teal` (red, orange, amber, green, teal, blue, purple or pink) to mark its sessions. Repeat it for each host |
-| `listen`       |         | Let Kero on other machines reach this one: `tailnet://:7373` on its Tailscale addresses, `tailnet-serve://` for Tailscale Serve. Repeat it for each |
-| `listen-allow` |         | Who besides the machine's owner may connect: a tailnet login, `tag:name`, or `*` for anyone on the tailnet. Repeat it for each |
-| `remote-updates` | `false` | Let Kero on your other machines update the Kero app here to its version, which relaunches it |
-
 ## Git
 
 | Key           | Default | Description                                                                                       |
@@ -139,32 +116,6 @@ Other machines whose sessions the app shows, and `kero -H` reaches. See [Remote 
 | `wrap-lines`  | `false` | Wrap the long lines of diffs and of files from Files rather than scrolling them sideways          |
 | `worktree-base` | `default` | What a [session's own worktree](./changes.md#sessions-in-their-own-worktree) branches from: `default`, the repository's default branch, or `current`, the branch of the session you're in |
 | `worktree-dir` |        | Where sessions' own worktrees go, each under its repository's name; empty for `.kero/worktrees` in the repository |
-
-## Browser
-
-| Key                   | Default                    | Description                                                                         |
-| --------------------- | -------------------------- | ----------------------------------------------------------------------------------- |
-| `browser-block-ads`   | `true`                     | [Block ads and trackers](./panes.md#blocking-ads) in browser panes                  |
-| `browser-filter-list` | `easylist`, `easyprivacy`  | A filter list to block with. Repeat it for each list; leave it empty for none       |
-
-`browser-filter-list` takes the lists Kero offers by name, or the `https://` URL of any list in Adblock Plus syntax:
-
-| Name               | List                                                                |
-| ------------------ | ------------------------------------------------------------------- |
-| `easylist`         | EasyList: ads                                                       |
-| `easyprivacy`      | EasyPrivacy: trackers and analytics                                 |
-| `peter-lowe`       | Peter Lowe's list: ad and tracker servers                           |
-| `easylist-china`   | EasyList China: ads on Chinese sites                                |
-| `fanboy-cookie`    | EasyList Cookie List: cookie notices and consent banners            |
-| `fanboy-social`    | Fanboy's Social Blocking List: social media buttons and embeds      |
-| `fanboy-annoyance` | Fanboy's Annoyance List: pop-ups and prompts, with the two above    |
-
-```ini
-browser-filter-list = easylist
-browser-filter-list = easyprivacy
-browser-filter-list = fanboy-cookie
-browser-filter-list = https://example.com/my-filters.txt
-```
 
 ## Keyboard
 
@@ -176,4 +127,4 @@ keybind = cmd+k=palette.open
 keybind = cmd+b=unbind
 ```
 
-Run `kero actions` for every action id, and see [Keyboard Shortcuts](./shortcuts.md) for the defaults.
+See [Keyboard Shortcuts](./shortcuts.md) for every action id and its default keys.

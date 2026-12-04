@@ -14,7 +14,7 @@ description: Kero 的默认键盘快捷键，以及用于重新绑定的操作 i
 | 操作                         | macOS                                  | Windows 和 Linux                              | 操作 id          |
 | ---------------------------- | -------------------------------------- | --------------------------------------------- | ---------------- |
 | 设置…                        | <kbd>⌘</kbd> <kbd>,</kbd>              | <kbd>Ctrl</kbd> <kbd>,</kbd>                  | `settings.open`  |
-| 退出（会话继续运行）         | <kbd>⌘</kbd> <kbd>Q</kbd>              | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Q</kbd> |                  |
+| 退出                         | <kbd>⌘</kbd> <kbd>Q</kbd>              | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Q</kbd> |                  |
 | 退出并结束所有会话…          | <kbd>⌘</kbd> <kbd>⌥</kbd> <kbd>Q</kbd> | –                                             | `app.quitAll`    |
 
 ## 会话
@@ -43,8 +43,6 @@ description: Kero 的默认键盘快捷键，以及用于重新绑定的操作 i
 | ------------- | -------------------------------------- | ------------------------------------------------- | ------------------ |
 | 向右拆分      | <kbd>⌘</kbd> <kbd>D</kbd>              | <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>=</kbd>      | `pane.split.right` |
 | 向下拆分      | <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>D</kbd> | <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>-</kbd>      | `pane.split.down`  |
-| 新建浏览器面板 | <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>B</kbd> | <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>B</kbd>     | `pane.browser`     |
-| 打开位置      | <kbd>⌘</kbd> <kbd>L</kbd>              | –                                                 | `browser.address`  |
 | 放大窗格      | <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>↩</kbd> | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Enter</kbd> | `pane.zoom`        |
 | 下一个窗格    | <kbd>⌘</kbd> <kbd>]</kbd>              | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>]</kbd>     | `pane.next`        |
 | 上一个窗格    | <kbd>⌘</kbd> <kbd>[</kbd>              | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>[</kbd>     | `pane.previous`    |
@@ -75,4 +73,4 @@ description: Kero 的默认键盘快捷键，以及用于重新绑定的操作 i
 keybind = ctrl+`=quickTerminal.toggle
 ```
 
-它显示一个专属会话“快速终端”，隐藏时和退出 Kero 后都会继续运行，边栏也会和其他会话一起列出它。shell 退出后，下次按下会启动新的 shell。也可以从**显示 › 快速终端**和菜单栏图标的菜单打开它，或用 `kero do quickTerminal.toggle` 在脚本中切换。
+它显示一个专属会话“快速终端”，隐藏时也会继续运行，边栏也会和其他会话一起列出它。shell 退出后，下次按下会启动新的 shell。也可以从**显示 › 快速终端**和菜单栏图标的菜单打开它。

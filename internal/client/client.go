@@ -1,121 +1,32 @@
-// Package client connects to kerod, starting it when it is not running.
+// Package client is the app's side of the session engine's protocol
+// (proto), which it speaks to the engine in its own process
+// (daemon.Daemon.Dial); and it stops the kerod of an earlier Kero, which
+// ran the sessions in a process of its own (StopDaemon).
 package client
 
 import (
 	"bufio"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"os"
-	"os/exec"
-	"path/filepath"
-	"runtime"
 	"sync"
 	"time"
 
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 
-	"kero/internal/detach"
 	"kero/internal/proto"
-	"kero/internal/service"
 )
 
-// ErrVersion is returned when the daemon running speaks another protocol,
-// as after kero was updated: it has to be restarted.
-var ErrVersion = errors.New("kerod is of another version")
+// ErrVersion is returned when the other side speaks another protocol.
+var ErrVersion = errors.New("the session engine is of another version")
 
-// Dialer opens connections to a kerod: this machine's, through its socket
-// (Local), or a host's, as streams of a remote connection (remote.Conn).
+// Dialer opens connections to the session engine: the app's own
+// (daemon.Daemon), or, in tests, one serving in the test.
 type Dialer interface {
 	Dial() (net.Conn, error)
-}
-
-// Local is this machine's kerod, which a dial starts unless NoStart.
-type Local struct{ NoStart bool }
-
-func (l Local) Dial() (net.Conn, error) { return dial(l.NoStart) }
-
-// dial connects to the daemon, starting it unless noStart.
-func dial(noStart bool) (net.Conn, error) {
-	sock := proto.SocketPath()
-	conn, err := net.Dial("unix", sock)
-	if err == nil {
-		return conn, nil
-	}
-	if noStart {
-		return nil, fmt.Errorf("kerod is not running: %w", err)
-	}
-	if err := StartDaemon(); err != nil {
-		return nil, err
-	}
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		conn, err = net.Dial("unix", sock)
-		if err == nil {
-			return conn, nil
-		}
-		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("kerod did not start: %w (see %s)", err, filepath.Join(proto.Dir(), "kerod.log"))
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-}
-
-// Exe is the executable StartDaemon runs, os.Executable's when empty: the
-// bridge sets it as it starts, as an update moves the install it runs
-// from aside, and os.Executable then names the old one.
-var Exe string
-
-// StartDaemon starts kerod in the background: the service, when kerod
-// runs as one (kero daemon install-service), else this executable (Exe),
-// in a session of its own, so that it outlives whoever started it.
-func StartDaemon() error {
-	// The service's, or none: a kerod beside it would hold the lock its
-	// manager starts the service's for, again and again. But Task
-	// Scheduler's, which starts none while no one is logged on to the
-	// machine, and never again: a kerod of its own then.
-	if service.Installed() {
-		err := service.Start()
-		if err == nil {
-			return nil
-		}
-		if runtime.GOOS != "windows" {
-			return fmt.Errorf("kerod's service did not start: %w", err)
-		}
-	}
-	exe := Exe
-	if exe == "" {
-		var err error
-		if exe, err = os.Executable(); err != nil {
-			return err
-		}
-		// The app's, not the CLI's link to it (bin/kero), which a bridge
-		// over SSH runs as: on macOS os.Executable names the link, beside
-		// which the app's libraries are not.
-		if real, err := filepath.EvalSymlinks(exe); err == nil {
-			exe = real
-		}
-	}
-	if err := os.MkdirAll(proto.Dir(), 0o700); err != nil {
-		return err
-	}
-	logf, err := os.OpenFile(filepath.Join(proto.Dir(), "kerod.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if err != nil {
-		return err
-	}
-	defer logf.Close()
-	cmd := exec.Command(exe, "__kerod")
-	cmd.Dir = proto.Home()
-	cmd.Stdout, cmd.Stderr = logf, logf
-	cmd, err = detach.Start(cmd)
-	if err != nil {
-		return err
-	}
-	go cmd.Wait() // reap it, should it exit while we run
-	return nil
 }
 
 func handshake(conn net.Conn, hello proto.Hello) (proto.Welcome, *bufio.Reader, error) {
@@ -143,16 +54,40 @@ func handshake(conn net.Conn, hello proto.Hello) (proto.Welcome, *bufio.Reader, 
 	return w, r, nil
 }
 
-// DaemonPID returns the pid of the daemon running, whatever its version,
-// or 0.
+// DaemonPID returns the pid of the kerod of an earlier Kero, running
+// still, whatever its version, or 0.
 func DaemonPID() int {
-	conn, err := dial(true)
+	conn, err := net.Dial("unix", proto.SocketPath())
 	if err != nil {
 		return 0
 	}
 	defer conn.Close()
 	w, _, _ := handshake(conn, proto.Hello{Kind: "control"})
 	return w.PID
+}
+
+// StopDaemon stops the kerod of an earlier Kero, should it run still,
+// which saves its sessions as it goes, for the engine to start them again;
+// and waits for it to.
+func StopDaemon() error {
+	pid := DaemonPID()
+	if pid == 0 {
+		return nil
+	}
+	p, err := os.FindProcess(pid)
+	if err != nil {
+		return err
+	}
+	if Interrupt(p) != nil {
+		p.Kill()
+	}
+	for range 100 {
+		if DaemonPID() == 0 {
+			return nil
+		}
+		time.Sleep(30 * time.Millisecond)
+	}
+	return errors.New("kerod did not stop")
 }
 
 // Client is a control connection.
@@ -174,10 +109,6 @@ type response struct {
 	result json.RawMessage
 	err    error
 }
-
-// Connect opens a control connection to this machine's kerod, starting it
-// unless noStart.
-func Connect(noStart bool) (*Client, error) { return ConnectVia(Local{NoStart: noStart}) }
 
 // ConnectVia opens a control connection through d.
 func ConnectVia(d Dialer) (*Client, error) {
@@ -211,7 +142,7 @@ func (c *Client) read(r *bufio.Reader) {
 	defer func() {
 		c.mu.Lock()
 		for id, ch := range c.pending {
-			ch <- response{err: errors.New("kerod went away")}
+			ch <- response{err: errors.New("the session engine went away")}
 			delete(c.pending, id)
 		}
 		c.mu.Unlock()
@@ -316,12 +247,9 @@ type Stream struct {
 	OnResized func(cols, rows int)
 }
 
-// Attach opens a session's stream. What reads from it gets frames of the
-// session's terminal (proto.FrameOutput), the first of them at the size of
-// Welcome.
-func Attach(id string) (*Stream, error) { return AttachVia(Local{NoStart: true}, id) }
-
-// AttachVia opens a session's stream through d.
+// AttachVia opens a session's stream through d. What reads from it gets
+// frames of the session's terminal (proto.FrameOutput), the first of them
+// at the size of Welcome.
 func AttachVia(d Dialer, id string) (*Stream, error) {
 	conn, err := d.Dial()
 	if err != nil {

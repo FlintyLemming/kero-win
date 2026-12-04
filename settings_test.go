@@ -24,9 +24,9 @@ func TestSettingsPages(t *testing.T) {
 	a.ss.draft = map[string]string{}
 	tt := ui.NewTester(a.settingsView, 820, 900)
 	want := map[string]string{
-		"general": "Restore sessions after a restart", "appearance": "Translucent window", "terminal": "Line height",
+		"general": "Restore sessions when Kero opens", "appearance": "Translucent window", "terminal": "Line height",
 		"shell": "Scrollback", "notifications": "A session needs me", "keyboard": "Split Right",
-		"cli": "Let commands drive this window", "hosts": "Experimental", "advanced": "Background service",
+		"advanced": "Log",
 	}
 	for _, p := range settingsPages {
 		if p.id == "notifications" {
@@ -36,9 +36,6 @@ func TestSettingsPages(t *testing.T) {
 		tt.Frame()
 		if !tt.HasText(want[p.id]) {
 			t.Errorf("page %s: no %q; texts %q", p.id, want[p.id], tt.Texts())
-		}
-		if p.id != "hosts" && tt.HasText("Experimental") {
-			t.Errorf("page %s is tagged experimental", p.id)
 		}
 		shot(t, tt, "settings-"+p.id)
 	}
@@ -330,7 +327,7 @@ func TestSettingsSearch(t *testing.T) {
 	shot(t, tt, "settings-search-font-size")
 
 	// Not the notifications page: it asks the system, which needs the app.
-	for q, page := range map[string]string{"vibrancy": "appearance", "osc 52": "terminal", "split right": "keyboard", "kerod": "advanced", "remote-control": "cli", "fish": "shell"} {
+	for q, page := range map[string]string{"vibrancy": "appearance", "osc 52": "terminal", "split right": "keyboard", "debug": "advanced", "fish": "shell"} {
 		a.ss.query = q
 		tt.Frame()
 		if a.ss.page != page {
@@ -652,28 +649,28 @@ func TestSearchMenuIsModal(t *testing.T) {
 	}
 }
 
-// A form's button stands as high as the field beside it, as Hosts' Add
-// ($KERO_SHOTS).
+// A form's button stands as high as the field beside it, as the
+// environment's Add ($KERO_SHOTS).
 func TestFieldButtonHeight(t *testing.T) {
 	a := testApp(t)
-	a.ss.page = "hosts"
+	a.ss.page = "shell"
 	tt := ui.NewTester(a.settingsView, 820, 900)
 	tt.Frame()
-	shot(t, tt, "hosts-add")
+	shot(t, tt, "env-add")
 	add, ok := tt.Find(locales.CommonAdd())
 	if !ok {
 		t.Fatalf("no Add; texts %q", tt.Texts())
 	}
-	name, ok := tt.Find(locales.SetHostNamePlaceholder("devbox"))
+	field, ok := tt.Find("NAME=value")
 	if !ok {
-		t.Fatal("no name field")
+		t.Fatal("no variable field")
 	}
-	if add.H != controlH+2 || abs32(add.Y+add.H/2-(name.Y+name.H/2)) > 0.5 {
-		t.Errorf("Add %+v beside the field %+v", add, name)
+	if add.H != controlH+2 || abs32(add.Y+add.H/2-(field.Y+field.H/2)) > 0.5 {
+		t.Errorf("Add %+v beside the field %+v", add, field)
 	}
-	// The input is the whole field: 130 wide, as high as Add.
-	if name.W != 130 || name.H != add.H {
-		t.Errorf("the name's input is %+v, in a field of 130×%v", name, add.H)
+	// The input is the whole field, as high as Add.
+	if field.H != add.H {
+		t.Errorf("the variable's input is %+v, in a field %v high", field, add.H)
 	}
 }
 
@@ -682,39 +679,6 @@ func abs32(f float32) float32 {
 		return -f
 	}
 	return f
-}
-
-// The filter lists under Block ads add up and save, and hide with it.
-func TestAdListToggles(t *testing.T) {
-	a := testApp(t)
-	a.ss.page = "browser"
-	tt := ui.NewTester(a.settingsView, 820, 1500)
-	tt.Frame()
-	flip := func(label string) {
-		t.Helper()
-		r, ok := tt.Find(label)
-		if !ok {
-			t.Fatalf("no row %q", label)
-		}
-		tt.ClickAt(752, r.Y+r.H/2) // its switch, at the row's end
-		tt.Frame()
-		tt.Frame()
-	}
-	flip("Peter Lowe's Ad and tracking server list")
-	flip("EasyList")
-	if want := []string{"easyprivacy", "peter-lowe"}; !slices.Equal(a.set.AdLists, want) || !slices.Equal(settings.Load().AdLists, want) {
-		t.Fatalf("lists %q, saved %q, want %q", a.set.AdLists, settings.Load().AdLists, want)
-	}
-	flip("EasyPrivacy")
-	flip("Peter Lowe's Ad and tracking server list")
-	if got := settings.Load().AdLists; len(got) != 0 {
-		t.Fatalf("no lists saved as %q", got)
-	}
-	a.set.BlockAds = false
-	tt.Frame()
-	if tt.HasText("EasyPrivacy") {
-		t.Error("the lists show while Block ads is off")
-	}
 }
 
 // The font features field keeps what it can read as it is submitted, and

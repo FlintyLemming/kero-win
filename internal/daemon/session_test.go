@@ -71,22 +71,3 @@ func TestProgramWorksByTitle(t *testing.T) {
 		t.Error("work that ended unseen is not unread")
 	}
 }
-
-// "kero notify" needs the user until they type in the pane.
-func TestNotifyNeedsUser(t *testing.T) {
-	s := testPane(t)
-	now := time.Now()
-	if st := s.status(now); st != proto.Idle {
-		t.Fatalf("at the prompt: %s", st)
-	}
-	s.mu.Lock()
-	s.flag("", "Need your API key to continue")
-	s.mu.Unlock()
-	if st := s.status(now); st != proto.Waiting || s.info.Message != "Need your API key to continue" {
-		t.Fatalf("kero notify: %s %q", st, s.info.Message)
-	}
-	s.input(nil)
-	if st := s.status(now); st != proto.Idle || s.info.Message != "" {
-		t.Fatalf("after a key: %s %q", st, s.info.Message)
-	}
-}

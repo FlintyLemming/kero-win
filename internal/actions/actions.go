@@ -1,6 +1,5 @@
 // Package actions names what kero's app does, for its menus, its command
-// palette, the shortcuts the user rebinds in Settings, and `kero do`,
-// which runs them from a shell or a script (Remote Control).
+// palette, and the shortcuts the user rebinds in Settings.
 package actions
 
 import (
@@ -14,9 +13,6 @@ type Action struct {
 	Title string
 	Menu  string // the menu it shows in
 	Keys  string // the default accelerator, as "CmdOrCtrl+Shift+D"; "" none
-	// Remote tells that `kero do` may run it: what needs no dialog or
-	// focus of the user's.
-	Remote bool
 	// Global tells that its shortcut works in every app, as the system's
 	// global shortcut, rather than as a key of the app's menus.
 	Global bool
@@ -24,21 +20,20 @@ type Action struct {
 
 // All are the app's actions, in their menus' order.
 var All = []Action{
-	{ID: "settings.open", Title: "Settings…", Menu: "Kero", Keys: "CmdOrCtrl+,", Remote: true},
-	{ID: "cli.install", Title: "Install Command Line Tool…", Menu: "Kero"},
+	{ID: "settings.open", Title: "Settings…", Menu: "Kero", Keys: "CmdOrCtrl+,"},
 	{ID: "app.quitAll", Title: "Quit and End All Sessions…", Menu: "Kero", Keys: "CmdOrCtrl+Alt+Q"},
 
-	{ID: "session.new", Title: "New Session", Menu: "Session", Keys: "CmdOrCtrl+T", Remote: true},
-	{ID: "session.newHome", Title: "New Session in Home", Menu: "Session", Keys: "CmdOrCtrl+Shift+T", Remote: true},
+	{ID: "session.new", Title: "New Session", Menu: "Session", Keys: "CmdOrCtrl+T"},
+	{ID: "session.newHome", Title: "New Session in Home", Menu: "Session", Keys: "CmdOrCtrl+Shift+T"},
 	{ID: "session.newWorktree", Title: "New Session in Worktree…", Menu: "Session", Keys: "CmdOrCtrl+Alt+T"},
 	{ID: "project.new", Title: "New Workspace…", Menu: "Session", Keys: "CmdOrCtrl+Shift+N"},
 	{ID: "project.open", Title: "Open Workspace…", Menu: "Session", Keys: "CmdOrCtrl+O"},
-	{ID: "palette.open", Title: "Go to Session…", Menu: "Session", Keys: "CmdOrCtrl+P", Remote: true},
-	{ID: "session.attention", Title: "Jump to Session Needing You", Menu: "Session", Keys: "CmdOrCtrl+J", Remote: true},
-	{ID: "session.next", Title: "Next Session", Menu: "Session", Keys: "CmdOrCtrl+Shift+]", Remote: true},
-	{ID: "session.previous", Title: "Previous Session", Menu: "Session", Keys: "CmdOrCtrl+Shift+[", Remote: true},
+	{ID: "palette.open", Title: "Go to Session…", Menu: "Session", Keys: "CmdOrCtrl+P"},
+	{ID: "session.attention", Title: "Jump to Session Needing You", Menu: "Session", Keys: "CmdOrCtrl+J"},
+	{ID: "session.next", Title: "Next Session", Menu: "Session", Keys: "CmdOrCtrl+Shift+]"},
+	{ID: "session.previous", Title: "Previous Session", Menu: "Session", Keys: "CmdOrCtrl+Shift+["},
 	{ID: "session.rename", Title: "Rename Session", Menu: "Session", Keys: "CmdOrCtrl+R"},
-	{ID: "pane.restart", Title: "Restart Pane", Menu: "Session", Keys: "CmdOrCtrl+Shift+R", Remote: true},
+	{ID: "pane.restart", Title: "Restart Pane", Menu: "Session", Keys: "CmdOrCtrl+Shift+R"},
 	{ID: "pane.close", Title: "Close", Menu: "Session", Keys: "CmdOrCtrl+W"},
 	{ID: "session.close", Title: "Close Session", Menu: "Session", Keys: "CmdOrCtrl+Shift+W"},
 
@@ -48,29 +43,27 @@ var All = []Action{
 	{ID: "find.next", Title: "Find Next", Menu: "Edit", Keys: "CmdOrCtrl+G"},
 	{ID: "find.previous", Title: "Find Previous", Menu: "Edit", Keys: "CmdOrCtrl+Shift+G"},
 
-	{ID: "pane.split.right", Title: "Split Right", Menu: "Pane", Keys: "CmdOrCtrl+D", Remote: true},
-	{ID: "pane.split.down", Title: "Split Down", Menu: "Pane", Keys: "CmdOrCtrl+Shift+D", Remote: true},
-	{ID: "pane.browser", Title: "New Browser Pane", Menu: "Pane", Keys: "CmdOrCtrl+Shift+B", Remote: true},
-	{ID: "browser.address", Title: "Open Location…", Menu: "Pane", Keys: "CmdOrCtrl+L"},
-	{ID: "pane.zoom", Title: "Zoom Pane", Menu: "Pane", Keys: "CmdOrCtrl+Shift+Enter", Remote: true},
-	{ID: "pane.next", Title: "Next Pane", Menu: "Pane", Keys: "CmdOrCtrl+]", Remote: true},
-	{ID: "pane.previous", Title: "Previous Pane", Menu: "Pane", Keys: "CmdOrCtrl+[", Remote: true},
-	{ID: "pane.left", Title: "Pane Left", Menu: "Pane", Keys: "CmdOrCtrl+Alt+Left", Remote: true},
-	{ID: "pane.right", Title: "Pane Right", Menu: "Pane", Keys: "CmdOrCtrl+Alt+Right", Remote: true},
-	{ID: "pane.up", Title: "Pane Above", Menu: "Pane", Keys: "CmdOrCtrl+Alt+Up", Remote: true},
-	{ID: "pane.down", Title: "Pane Below", Menu: "Pane", Keys: "CmdOrCtrl+Alt+Down", Remote: true},
+	{ID: "pane.split.right", Title: "Split Right", Menu: "Pane", Keys: "CmdOrCtrl+D"},
+	{ID: "pane.split.down", Title: "Split Down", Menu: "Pane", Keys: "CmdOrCtrl+Shift+D"},
+	{ID: "pane.zoom", Title: "Zoom Pane", Menu: "Pane", Keys: "CmdOrCtrl+Shift+Enter"},
+	{ID: "pane.next", Title: "Next Pane", Menu: "Pane", Keys: "CmdOrCtrl+]"},
+	{ID: "pane.previous", Title: "Previous Pane", Menu: "Pane", Keys: "CmdOrCtrl+["},
+	{ID: "pane.left", Title: "Pane Left", Menu: "Pane", Keys: "CmdOrCtrl+Alt+Left"},
+	{ID: "pane.right", Title: "Pane Right", Menu: "Pane", Keys: "CmdOrCtrl+Alt+Right"},
+	{ID: "pane.up", Title: "Pane Above", Menu: "Pane", Keys: "CmdOrCtrl+Alt+Up"},
+	{ID: "pane.down", Title: "Pane Below", Menu: "Pane", Keys: "CmdOrCtrl+Alt+Down"},
 
-	{ID: "sidebar.toggle", Title: "Toggle Sidebar", Menu: "View", Keys: "CmdOrCtrl+B", Remote: true},
-	{ID: "changes.toggle", Title: "Toggle Changes", Menu: "View", Keys: "CmdOrCtrl+Alt+G", Remote: true},
-	{ID: "files.toggle", Title: "Toggle Files", Menu: "View", Keys: "CmdOrCtrl+Alt+E", Remote: true},
-	{ID: "rightSidebar.toggle", Title: "Toggle Right Sidebar", Menu: "View", Keys: "CmdOrCtrl+Alt+B", Remote: true},
-	{ID: "text.bigger", Title: "Bigger", Menu: "View", Keys: "CmdOrCtrl+=", Remote: true},
-	{ID: "text.smaller", Title: "Smaller", Menu: "View", Keys: "CmdOrCtrl+-", Remote: true},
-	{ID: "text.reset", Title: "Actual Size", Menu: "View", Keys: "CmdOrCtrl+0", Remote: true},
-	{ID: "theme.toggle", Title: "Toggle Dark Mode", Menu: "View", Keys: "CmdOrCtrl+Shift+L", Remote: true},
+	{ID: "sidebar.toggle", Title: "Toggle Sidebar", Menu: "View", Keys: "CmdOrCtrl+B"},
+	{ID: "changes.toggle", Title: "Toggle Changes", Menu: "View", Keys: "CmdOrCtrl+Alt+G"},
+	{ID: "files.toggle", Title: "Toggle Files", Menu: "View", Keys: "CmdOrCtrl+Alt+E"},
+	{ID: "rightSidebar.toggle", Title: "Toggle Right Sidebar", Menu: "View", Keys: "CmdOrCtrl+Alt+B"},
+	{ID: "text.bigger", Title: "Bigger", Menu: "View", Keys: "CmdOrCtrl+="},
+	{ID: "text.smaller", Title: "Smaller", Menu: "View", Keys: "CmdOrCtrl+-"},
+	{ID: "text.reset", Title: "Actual Size", Menu: "View", Keys: "CmdOrCtrl+0"},
+	{ID: "theme.toggle", Title: "Toggle Dark Mode", Menu: "View", Keys: "CmdOrCtrl+Shift+L"},
 	// No shortcut until the user gives it one: a global shortcut takes its
 	// keys from every other app, as Control+` from VS Code's terminal.
-	{ID: "quickTerminal.toggle", Title: "Quick Terminal", Menu: "View", Remote: true, Global: true},
+	{ID: "quickTerminal.toggle", Title: "Quick Terminal", Menu: "View", Global: true},
 }
 
 // pcKeys are the defaults on Windows and Linux, where Control is the
@@ -99,8 +92,6 @@ var pcKeys = map[string]string{
 	"find.previous":       "",
 	"pane.split.right":    "Alt+Shift+=",
 	"pane.split.down":     "Alt+Shift+-",
-	"pane.browser":        "Alt+Shift+B",
-	"browser.address":     "",
 	"pane.zoom":           "Ctrl+Shift+Enter",
 	"pane.next":           "Ctrl+Shift+]",
 	"pane.previous":       "Ctrl+Shift+[",

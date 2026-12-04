@@ -8,10 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"kero/internal/proto"
-	"kero/internal/remote"
 	"kero/internal/shell"
 )
 
@@ -34,16 +32,11 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 	case "state":
 		return d.state(), nil
 
-	case "subscribe", "watch":
-		// A watcher, as kero events, hears what an app does but is no app
-		// (Daemon.watchers). The first state goes out under the lock the
-		// later ones do, so none of them comes before it.
+	case "subscribe":
+		// The first state goes out under the lock the later ones do, so
+		// none of them comes before it.
 		d.mu.Lock()
-		if method == "watch" {
-			d.watchers[c] = struct{}{}
-		} else {
-			d.subs[c] = struct{}{}
-		}
+		d.subs[c] = struct{}{}
 		st := d.stateLocked()
 		c.event(proto.Message{Event: "state", State: &st})
 		d.mu.Unlock()
@@ -182,74 +175,6 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 		d.changed()
 		return true, nil
 
-	case "send":
-		var p proto.SendParams
-		if err := decode(&p); err != nil {
-			return nil, err
-		}
-		pn, err := findPane(p.ID)
-		if err != nil {
-			return nil, err
-		}
-		if pn.term == nil {
-			return nil, fmt.Errorf("pane %s is a browser, which takes no input", pn.info.ID)
-		}
-		pn.input([]byte(p.Data))
-		return true, nil
-
-	case "pane.page":
-		var p proto.PageParams
-		if err := decode(&p); err != nil {
-			return nil, err
-		}
-		if p.URL == "" {
-			return nil, errors.New("pane.page: which page?")
-		}
-		pn, err := findPane(p.ID)
-		if err != nil {
-			return nil, err
-		}
-		return true, pn.setPage(p.URL, p.Title)
-
-	case "browser":
-		var p proto.BrowserParams
-		if err := decode(&p); err != nil {
-			return nil, err
-		}
-		pn, err := findPane(p.ID)
-		if err != nil {
-			return nil, err
-		}
-		return d.browse(c, pn, p)
-
-	case "browser.answer":
-		var p proto.BrowserAnswer
-		if err := decode(&p); err != nil {
-			return nil, err
-		}
-		d.mu.Lock()
-		ch := d.asks[p.Req]
-		d.mu.Unlock()
-		if ch == nil {
-			return false, nil
-		}
-		select {
-		case ch <- p:
-		default:
-		}
-		return true, nil
-
-	case "read":
-		var p proto.ReadParams
-		if err := decode(&p); err != nil {
-			return nil, err
-		}
-		pn, err := findPane(p.ID)
-		if err != nil {
-			return nil, err
-		}
-		return proto.ReadResult{Text: pn.readText(p.Scrollback, p.Lines)}, nil
-
 	case "view":
 		var p proto.ViewParams
 		if err := decode(&p); err != nil {
@@ -273,93 +198,6 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 		}
 		d.changed()
 		return true, nil
-
-	case "select":
-		var p proto.FocusParams
-		if err := decode(&p); err != nil {
-			return nil, err
-		}
-		d.mu.Lock()
-		s := d.findSessionLocked(p.Session)
-		if s != nil && p.Pane != "" {
-			if pn := d.findPaneLocked(p.Pane); pn != nil && pn.sid == s.id {
-				s.focus = pn.info.ID
-			}
-		}
-		d.mu.Unlock()
-		if s == nil {
-			return nil, fmt.Errorf("no session %q", p.Session)
-		}
-		// The state goes first: the subscribers hear of a session just
-		// made, as by kero new --focus, only once a burst of changes
-		// settles (broadcastLoop), and the app shows no session it does
-		// not know of.
-		st := d.state()
-		d.mu.Lock()
-		for sub := range d.subs {
-			sub.event(proto.Message{Event: "state", State: &st})
-			sub.event(proto.Message{Event: "select", Select: s.id})
-		}
-		n := len(d.subs)
-		d.mu.Unlock()
-		d.changed()
-		return n > 0, nil
-
-	case "do":
-		var p proto.DoParams
-		if err := decode(&p); err != nil {
-			return nil, err
-		}
-		d.mu.Lock()
-		for sub := range d.subs {
-			sub.event(proto.Message{Event: "action", Action: p.Action, Args: p.Args})
-		}
-		n := len(d.subs)
-		d.mu.Unlock()
-		return n > 0, nil
-
-	case "notify":
-		var p proto.NotifyParams
-		if err := decode(&p); err != nil {
-			return nil, err
-		}
-		pn, err := findPane(p.ID)
-		if err != nil {
-			return nil, err
-		}
-		pn.mu.Lock()
-		pn.flag(p.Title, p.Body)
-		pn.mu.Unlock()
-		return true, nil
-
-	case "pane.report":
-		var p proto.ReportParams
-		if err := decode(&p); err != nil {
-			return nil, err
-		}
-		pn, err := findPane(p.ID)
-		if err != nil {
-			return nil, err
-		}
-		rep, ok := parseStatus(p.Report)
-		if !ok || rep.query {
-			return nil, fmt.Errorf("not a status report: %q", p.Report)
-		}
-		pn.mu.Lock()
-		pn.applyReport(rep.rec)
-		pn.mu.Unlock()
-		return true, nil
-
-	case "wait":
-		var p proto.WaitParams
-		if err := decode(&p); err != nil {
-			return nil, err
-		}
-		pn, err := findPane(p.ID)
-		if err != nil {
-			return nil, err
-		}
-		return d.wait(c, pn, p)
 
 	case "project.create":
 		var p proto.ProjectParams
@@ -515,18 +353,15 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 		d.changed()
 		return true, nil
 
-	case "git.changes", "git.file", "git.diff":
+	case "git.changes", "git.file":
 		var p proto.GitParams
 		if err := decode(&p); err != nil {
 			return nil, err
 		}
-		switch method {
-		case "git.changes":
+		if method == "git.changes" {
 			return d.gitChanges(p)
-		case "git.file":
-			return d.gitText(p)
 		}
-		return d.gitPatch(p)
+		return d.gitText(p)
 
 	case "fs.list":
 		var p proto.FSListParams
@@ -563,13 +398,6 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 		}
 		return true, d.fsRename(p)
 
-	case "fs.delete":
-		var p proto.FSDeleteParams
-		if err := decode(&p); err != nil {
-			return nil, err
-		}
-		return true, d.fsDelete(p)
-
 	case "fs.write":
 		var p proto.FSWriteParams
 		if err := decode(&p); err != nil {
@@ -577,28 +405,16 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 		}
 		return d.fsWrite(p)
 
-	case "paste.file":
-		var p proto.PasteFileParams
-		if err := decode(&p); err != nil {
-			return nil, err
-		}
-		return pasteFile(p)
-
-	case "host.info":
-		return remote.LocalInfo(""), nil
-
 	case "host.shells":
 		return proto.HostShells{
 			Default: userShell(),
 			Shells:  shell.Available(),
 		}, nil
 
-	case "clients":
-		return d.clientList(), nil
-
 	case "shutdown":
+		// Every session ends, for good: the app quits after, and the
+		// next run has none to start again.
 		d.mu.Lock()
-		d.ending = true
 		ids := make([]string, 0, len(d.sessions))
 		for _, s := range d.sessions {
 			ids = append(ids, s.id)
@@ -608,140 +424,9 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 			d.removeSession(id)
 		}
 		d.saveState()
-		go func() {
-			time.Sleep(100 * time.Millisecond)
-			d.stop()
-		}()
 		return true, nil
 	}
 	return nil, fmt.Errorf("unknown method %q", method)
-}
-
-// browseGrace is how long kerod waits for the app's answer to a browser
-// call past the call's own timeout: what the page does may take a while,
-// and the app waits on the page.
-const browseGrace = 30 * time.Second
-
-// browse has the app do something on a browser pane's page, which lives
-// in the app, not in kerod, and waits for its answer. Every subscriber
-// is asked: one that shows the pane answers with the page's result, the
-// others why they can't; the first result wins, else the first refusal.
-func (d *Daemon) browse(c *controlConn, s *pane, p proto.BrowserParams) (any, error) {
-	s.mu.Lock()
-	id, browser := s.info.ID, s.info.Browser()
-	s.mu.Unlock()
-	if !browser {
-		return nil, fmt.Errorf("pane %s is a terminal, not a browser", id)
-	}
-	d.mu.Lock()
-	n := len(d.subs)
-	if n == 0 {
-		d.mu.Unlock()
-		return nil, errors.New("the app is not open: a browser pane's page lives in it")
-	}
-	if d.asks == nil {
-		d.asks = map[int64]chan proto.BrowserAnswer{}
-	}
-	d.lastAsk++
-	req := d.lastAsk
-	ch := make(chan proto.BrowserAnswer, n)
-	d.asks[req] = ch
-	for sub := range d.subs {
-		sub.event(proto.Message{Event: "browser", Browser: &proto.BrowserRequest{Req: req, Pane: id, BrowserParams: p}})
-	}
-	d.mu.Unlock()
-	defer func() {
-		d.mu.Lock()
-		delete(d.asks, req)
-		d.mu.Unlock()
-	}()
-	t := time.NewTimer(time.Duration(p.Timeout)*time.Millisecond + browseGrace)
-	defer t.Stop()
-	var refused error
-	for range n {
-		select {
-		case a := <-ch:
-			if a.Error == "" {
-				if a.Result == nil {
-					a.Result = &proto.BrowserResult{}
-				}
-				return a.Result, nil
-			}
-			if refused == nil {
-				refused = errors.New(a.Error)
-			}
-		case <-t.C:
-			return nil, errors.New("the app did not answer")
-		case <-c.done:
-			return nil, errors.New("canceled")
-		case <-d.quit:
-			return nil, errors.New("kerod exited")
-		}
-	}
-	return nil, refused
-}
-
-// wait waits for a pane's status to be one of p.Status.
-func (d *Daemon) wait(c *controlConn, s *pane, p proto.WaitParams) (any, error) {
-	want := func(info proto.Pane) bool {
-		switch {
-		case p.Exit:
-			return info.CommandExit != nil || info.Status == proto.Exited
-		case len(p.Status) == 0:
-			return info.Status != proto.Working
-		}
-		return slices.Contains(p.Status, info.Status)
-	}
-	if p.Exit {
-		s.mu.Lock()
-		unmarked := s.info.CommandExit == nil && !s.awaiting && s.info.Status != proto.Exited
-		s.mu.Unlock()
-		if unmarked {
-			return nil, errors.New("no command to wait for: the pane wasn't started with one, or its shell (cmd) can't tell when it ends")
-		}
-	}
-	var timeout <-chan time.Time
-	if p.Timeout > 0 {
-		t := time.NewTimer(time.Duration(p.Timeout) * time.Millisecond)
-		defer t.Stop()
-		timeout = t.C
-	}
-	// A program given input takes a moment to start working: waiting for
-	// it to stop right away would end at once. Give it a little time to
-	// start.
-	if len(p.Status) == 0 && !p.Exit {
-		s.mu.Lock()
-		ch, st, since := s.changed, s.info.Status, s.info.Since
-		s.mu.Unlock()
-		if st != proto.Working && time.Since(time.UnixMilli(since)) > time.Second {
-			select {
-			case <-ch:
-			case <-time.After(1500 * time.Millisecond):
-			case <-c.done:
-				return nil, errors.New("canceled")
-			}
-		}
-	}
-	for {
-		s.mu.Lock()
-		info, ch, closed := s.info, s.changed, s.closed
-		s.mu.Unlock()
-		if closed {
-			return info, errors.New("pane closed")
-		}
-		if want(info) {
-			return info, nil
-		}
-		select {
-		case <-ch:
-		case <-timeout:
-			return info, errors.New("timed out")
-		case <-c.done:
-			return nil, errors.New("canceled")
-		case <-d.quit:
-			return nil, errors.New("kerod exited")
-		}
-	}
 }
 
 func (d *Daemon) updateProject(id string, edit func(*proto.Project)) error {

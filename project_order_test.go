@@ -19,28 +19,26 @@ func projectIDs(ps []proto.Project) []string {
 	return ids
 }
 
-// A host's projects move among the places they had, the other hosts'
-// staying where they are.
+// A project moves to its new place, the others keeping their order.
 func TestReorderProjects(t *testing.T) {
-	all := []proto.Project{{ID: "a1"}, {ID: "b1"}, {ID: "a2"}, {ID: "a3"}, {ID: "b2"}}
-	mine := func(p proto.Project) bool { return p.ID[0] == 'a' }
+	all := []proto.Project{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}}
 	for _, tc := range []struct {
 		id    string
 		index int
 		want  []string
 	}{
-		{"a3", 0, []string{"a3", "b1", "a1", "a2", "b2"}},
-		{"a1", 2, []string{"a2", "b1", "a3", "a1", "b2"}},
-		{"a1", 99, []string{"a2", "b1", "a3", "a1", "b2"}},
-		{"a2", -3, []string{"a2", "b1", "a1", "a3", "b2"}},
-		{"zz", 0, []string{"a1", "b1", "a2", "a3", "b2"}},
+		{"d", 0, []string{"d", "a", "b", "c"}},
+		{"a", 2, []string{"b", "c", "a", "d"}},
+		{"a", 99, []string{"b", "c", "d", "a"}},
+		{"b", -3, []string{"b", "a", "c", "d"}},
+		{"zz", 0, []string{"a", "b", "c", "d"}},
 	} {
-		got := projectIDs(reorderProjects(all, tc.id, tc.index, mine))
+		got := projectIDs(reorderProjects(all, tc.id, tc.index))
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("move %s to %d: %v, want %v", tc.id, tc.index, got, tc.want)
 		}
 	}
-	if got := projectIDs(all); !slices.Equal(got, []string{"a1", "b1", "a2", "a3", "b2"}) {
+	if got := projectIDs(all); !slices.Equal(got, []string{"a", "b", "c", "d"}) {
 		t.Errorf("the projects given changed: %v", got)
 	}
 }

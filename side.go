@@ -121,7 +121,7 @@ type changesState struct {
 // user edits.
 type sideFile struct {
 	pane, base string
-	root       string // the worktree's, on the host
+	root       string // the worktree's
 	edits      edited
 	f          proto.GitFile     // the file as listed when its text was asked for
 	d          *editor.DiffState // nil until its text comes, or for a binary file
@@ -168,10 +168,7 @@ func (a *App) toggleSide(tab string) {
 		a.side.forced = a.side.crowded
 		if tab == sideChanges && s != nil {
 			a.openView(s, sideChanges, nil)
-			// A program asking through kero do leaves the user's keyboard be.
-			if a.from == nil {
-				a.focusViewer()
-			}
+			a.focusViewer()
 		}
 	}
 	a.savePrefs()
@@ -464,8 +461,8 @@ func withGit(s *proto.Session, p *proto.Pane) *proto.Pane {
 	return p
 }
 
-// withinDir tells that dir is root or a directory in it, with the paths
-// of any host.
+// withinDir tells that dir is root or a directory in it, with slashes or
+// backslashes.
 func withinDir(dir, root string) bool {
 	root = strings.TrimRight(root, `/\`)
 	if dir == root {
@@ -565,7 +562,7 @@ func (a *App) changesFrameOf(c *ui.Context, s *proto.Session) *changesFrame {
 	// seconds while a program works in the session, as a file can change
 	// without its count of lines.
 	stale := scope != ch.scope || stamp != ch.stamp || working && time.Since(ch.fetched) > 5*time.Second
-	if stale && !ch.busy && a.hostOf(pane.ID).cl != nil {
+	if stale && !ch.busy && a.local().cl != nil {
 		a.fetchChanges(scope, stamp, pane.ID, ch.base)
 	}
 	if working {
@@ -682,7 +679,7 @@ func (a *App) changesViewer(c *ui.Context, pal *palette, s *proto.Session, width
 	}
 	a.viewerHeader(c, pal, s, diffIcon, locales.SideChanges(), dirty, func() {
 		if dir := a.changesDir(s); dir != "" {
-			ui.Text(c, a.hostOf(s.ID).shortDir(dir)).FontSize(13).TextColor(pal.textFaint).SingleLine().Ellipsis("…").Shrink(2).MinWidth(0).Tooltip(dir)
+			ui.Text(c, proto.ShortDir(dir)).FontSize(13).TextColor(pal.textFaint).SingleLine().Ellipsis("…").Shrink(2).MinWidth(0).Tooltip(dir)
 		}
 	}, func() {
 		a.wrapButton(c, pal)
@@ -820,7 +817,7 @@ func (a *App) syncFiles(c *ui.Context, scope string, pane *proto.Pane, root stri
 			ch.files[key] = sf
 		}
 		sf.root = root
-		if a.fileCollapsed(scope, f) || sf.busy || sf.writing || a.hostOf(pane.ID).cl == nil {
+		if a.fileCollapsed(scope, f) || sf.busy || sf.writing || a.local().cl == nil {
 			continue
 		}
 		known := sf.hash
@@ -991,7 +988,7 @@ func (a *App) fetchChanges(scope, stamp, pane, base string) {
 	if ch.scope != scope {
 		ch.err = ""
 	}
-	cl := a.hostOf(pane).cl
+	cl := a.local().cl
 	if cl == nil {
 		ch.busy = false
 		return
@@ -1099,7 +1096,7 @@ func (a *App) sideMessage(c *ui.Context, pal *palette, title, detail string) {
 // the hash of the text shown, which kerod then sends again only when it
 // changed.
 func (a *App) fetchFile(sf *sideFile, known string) {
-	cl := a.hostOf(sf.pane).cl
+	cl := a.local().cl
 	if cl == nil {
 		return
 	}
@@ -1145,8 +1142,7 @@ func (a *App) showText(sf *sideFile, t proto.GitText) {
 		old.SetLanguage(lang)
 		now.SetLanguage(lang)
 		sf.d, sf.patch = &editor.DiffState{Old: old, New: now}, false
-		h := a.hostOf(sf.pane)
-		a.restoreEdit(sideChanges, h, h.joinPath(sf.root, sf.f.Path), now, &sf.hash)
+		a.restoreEdit(sideChanges, joinPath(sf.root, sf.f.Path), now, &sf.hash)
 	default:
 		replaceText(sf.d.Old, t.Old)
 		replaceText(sf.d.New, t.New)

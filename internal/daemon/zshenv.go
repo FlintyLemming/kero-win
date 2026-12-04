@@ -4,15 +4,13 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 )
 
 // zsh starts with a .zshenv of Kero's (ZDOTDIR), which sources the user's
 // startup files as zsh would, then marks the prompts (OSC 133): zsh draws
 // its prompt again when the terminal resizes, after the terminal rewrapped
 // the old one, which a wide prompt then leaves copies of; marked with
-// redraw=1, the old one is cleared first. In Kero Dev, it also puts bin
-// first (binFirst).
+// redraw=1, the old one is cleared first.
 
 // zshDir returns where zsh finds Kero's .zshenv, "" for nowhere: Windows'
 // zsh, of MSYS2 or Cygwin, takes paths of its own.
@@ -29,16 +27,18 @@ var zshPrompts = func() bool {
 	return runtime.GOOS != "windows" && shellName(userShell()) == "zsh"
 }
 
-// writeZshenv writes Kero's .zshenv in dir, putting bin first when set.
-func writeZshenv(dir, bin string) error {
-	s := zshIntegration
-	if bin != "" {
-		s += strings.ReplaceAll(zshBinFirst, "BIN", shellQuote("zsh", bin))
-	}
+// zshEnv is the environment that starts zsh with Kero's .zshenv in dir
+// (zshDir), which gives the user's ZDOTDIR back.
+func zshEnv(dir string) []string {
+	return []string{"ZDOTDIR=" + dir, "KERO_ZDOTDIR=" + os.Getenv("ZDOTDIR")}
+}
+
+// writeZshenv writes Kero's .zshenv in dir.
+func writeZshenv(dir string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, ".zshenv"), []byte(s), 0o644)
+	return os.WriteFile(filepath.Join(dir, ".zshenv"), []byte(zshIntegration), 0o644)
 }
 
 // zshIntegration gives zsh the user's ZDOTDIR and .zshenv back, then, in
@@ -72,14 +72,4 @@ __kero_install_marks() {
 }
 typeset -ga precmd_functions
 precmd_functions+=(__kero_install_marks)
-`
-
-// zshBinFirst puts BIN first before the first prompt, after .zprofile and
-// .zshrc.
-const zshBinFirst = `__kero_bin_first() {
-  path=(BIN ${path:#BIN})
-  precmd_functions=(${precmd_functions:#__kero_bin_first})
-  unfunction __kero_bin_first
-}
-precmd_functions+=(__kero_bin_first)
 `

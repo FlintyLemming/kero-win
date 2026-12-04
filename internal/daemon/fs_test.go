@@ -2,11 +2,9 @@ package daemon
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -77,69 +75,6 @@ func TestFSListAndStat(t *testing.T) {
 	}
 	if _, err := fsRead(proto.FSReadParams{Path: dir}); err == nil {
 		t.Error("read a directory")
-	}
-}
-
-func TestPasteFile(t *testing.T) {
-	tmp := t.TempDir()
-	t.Setenv("TMPDIR", tmp)
-	t.Setenv("XDG_RUNTIME_DIR", "")
-	if runtime.GOOS == "windows" {
-		t.Setenv("TMP", tmp)
-		t.Setenv("TEMP", tmp)
-	}
-	r, err := pasteFile(proto.PasteFileParams{Name: "../../etc/shot one.png", Data: []byte("png")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir, _ := pasteDir()
-	if !strings.HasPrefix(r.Path, dir) || filepath.Base(r.Path) != "shot one.png" {
-		t.Errorf("pasted at %s, not in %s", r.Path, dir)
-	}
-	if b, _ := os.ReadFile(r.Path); string(b) != "png" {
-		t.Errorf("pasted %q", b)
-	}
-	if runtime.GOOS != "windows" {
-		if st, _ := os.Stat(filepath.Dir(filepath.Dir(r.Path))); st.Mode().Perm() != 0o700 {
-			t.Errorf("the paste directory is %v", st.Mode().Perm())
-		}
-	}
-	// Two of one name stay apart.
-	r2, _ := pasteFile(proto.PasteFileParams{Name: "shot one.png", Data: []byte("2")})
-	if r2.Path == r.Path {
-		t.Error("a second paste of a name took the first's place")
-	}
-	if _, err := pasteFile(proto.PasteFileParams{Name: "big", Data: make([]byte, maxPaste+1)}); err == nil {
-		t.Error("pasted a file past the limit")
-	}
-	if r, _ := pasteFile(proto.PasteFileParams{Name: "", Data: []byte("x")}); filepath.Base(r.Path) != "pasted" {
-		t.Errorf("a file of no name pasted as %s", r.Path)
-	}
-}
-
-// A paste directory someone else could reach is made private, or refused
-// when it is not the user's to make so.
-func TestPasteDirPrivate(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("permissions are Unix's")
-	}
-	tmp := t.TempDir()
-	t.Setenv("TMPDIR", tmp)
-	t.Setenv("XDG_RUNTIME_DIR", "")
-	base := filepath.Join(tmp, fmt.Sprintf("kero-%d", os.Getuid()))
-	os.Mkdir(base, 0o777)
-	os.Chmod(base, 0o777)
-	if _, err := pasteDir(); err != nil {
-		t.Fatal(err)
-	}
-	if st, _ := os.Stat(base); st.Mode().Perm() != 0o700 {
-		t.Errorf("the base is %v", st.Mode().Perm())
-	}
-	// A link where the directory goes, as another user could plant.
-	os.RemoveAll(base)
-	os.Symlink(t.TempDir(), base)
-	if _, err := pasteDir(); err == nil {
-		t.Error("pasted through a link")
 	}
 }
 
@@ -215,9 +150,8 @@ func TestFSWrite(t *testing.T) {
 
 // fs.create makes a file or a folder, with the folders it is in, but none
 // there already; fs.rename moves one where nothing is, or to another case
-// of its name; fs.delete deletes one and what is in it; none of the three
-// touches a volume's root or the home.
-func TestFSCreateRenameDelete(t *testing.T) {
+// of its name; neither touches a volume's root or the home.
+func TestFSCreateRename(t *testing.T) {
 	d := testPane(t).d
 	dir := t.TempDir()
 	file := filepath.Join(dir, "src", "a.go")
@@ -253,17 +187,5 @@ func TestFSCreateRenameDelete(t *testing.T) {
 	}
 	if err := d.fsRename(proto.FSRenameParams{From: moved, To: filepath.Join(dir, "docs", "C.go")}); err != nil {
 		t.Errorf("renaming to another case: %v", err)
-	}
-
-	if err := d.fsDelete(proto.FSDeleteParams{Path: filepath.Join(dir, "docs")}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "docs")); !os.IsNotExist(err) {
-		t.Error("the folder stayed")
-	}
-	for _, p := range []string{"/", proto.Home(), "relative/x"} {
-		if err := d.fsDelete(proto.FSDeleteParams{Path: p}); err == nil {
-			t.Errorf("deleted %q", p)
-		}
 	}
 }

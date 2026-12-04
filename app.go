@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -21,7 +20,6 @@ import (
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 
-	"kero/internal/actions"
 	"kero/internal/client"
 	"kero/internal/proto"
 	"kero/internal/settings"
@@ -29,18 +27,17 @@ import (
 	"kero/locales"
 )
 
-// connState is how the app stands with kerod.
+// connState is how the app stands with the session engine.
 type connState int
 
 const (
 	connConnecting connState = iota
 	connReady
-	connVersion // kerod of another version runs
 	connFailed
 )
 
 // prefs are what the app remembers between runs; the sessions themselves
-// are kerod's.
+// are the session engine's.
 type prefs struct {
 	Selected      string          `json:"selected,omitempty"`
 	SidebarWidth  float32         `json:"sidebarWidth,omitempty"`
@@ -92,11 +89,9 @@ type App struct {
 	testWin    windowControlTarget // test double for main window controls when win is nil
 	testSetWin windowControlTarget // test double for settings window controls when setWin is nil
 
-	// hosts are the kerods the app shows, this machine's first; st is
-	// what they hold, each host's sessions and projects after the one's
-	// before, and owner the host of each session, pane and project.
-	hosts  []*host
-	owner  map[string]*host
+	// host is the session engine, which holds the sessions, and st is
+	// what it holds.
+	host   *host
 	st     proto.State
 	loaded bool // a state came
 
@@ -107,9 +102,6 @@ type App struct {
 	ss         settingsState
 	selected   string
 	terms      map[string]*termEntry
-	webs       map[string]*webEntry // browser panes' pages, by pane
-	ads        adBlock              // what their pages block
-	icons      favicons             // and the icons they show
 	lru        []string
 	refs       map[string]*ui.Handle // panes' terminals, and splits, by id
 	focus      map[string]string     // the pane the user is in, by session
@@ -121,15 +113,11 @@ type App struct {
 	active   bool
 	focused  bool
 	statuses map[string]proto.Status // as last seen, for notifications
-	// idleTime tells how long the user has not used the machine's keyboard
-	// or mouse (mygo.Power.IdleTime), 0 when the system does not tell; nil
-	// in tests.
-	idleTime func() time.Duration
 
 	renaming        string
 	renamingProject string
 	renameBuf       string
-	projMove        projectMove // the project dragged in the sidebar
+	projMove        projectMove       // the project dragged in the sidebar
 	selectedProject string            // active project's group key when TopTabs is enabled
 	projectSession  map[string]string // last selected session id by project group key
 	tabScroll       ui.ScrollState    // horizontal scroll state for the top session tabs
@@ -166,13 +154,9 @@ type App struct {
 	previewShown bool
 	arrived      map[string]bool
 	copyText     string
-	peek         peek // the image a path Command hovers shows
-	// from is the host whose program asked for the action being run (kero
-	// do), nil for the user's.
-	from   *host
-	picker folderPicker // the folders of a host, to open a project in
-	side   sideState    // the side panel, beside a session's panes
-	quick  quickTerm    // the terminal the global shortcut drops down
+	peek         peek      // the image a path Command hovers shows
+	side         sideState // the side panel, beside a session's panes
+	quick        quickTerm // the terminal the global shortcut drops down
 }
 
 // confirmation is a question the app asks before something it cannot undo.
@@ -191,7 +175,7 @@ type confirmation struct {
 }
 
 func newApp() *App {
-	a := &App{terms: map[string]*termEntry{}, webs: map[string]*webEntry{}, statuses: map[string]proto.Status{}, active: true, focused: true,
+	a := &App{terms: map[string]*termEntry{}, statuses: map[string]proto.Status{}, active: true, focused: true,
 		refs: map[string]*ui.Handle{}, focus: map[string]string{}, arrived: map[string]bool{}, projectSession: map[string]string{}}
 	a.loadPrefs()
 	a.loadBackup()
@@ -199,7 +183,7 @@ func newApp() *App {
 	a.ss.problems = settings.Problems()
 	a.applied = a.set.Clone()
 	a.selected = a.prefs.Selected
-	a.hosts = []*host{{conn: connConnecting}}
+	a.host = &host{conn: connConnecting}
 	return a
 }
 
@@ -244,49 +228,14 @@ func (a *App) update(fn func()) {
 	}
 }
 
-func (a *App) event(h *host, cl *client.Client, m proto.Message) {
-	if h.cl != cl {
+func (a *App) event(cl *client.Client, m proto.Message) {
+	if a.local().cl != cl {
 		return
 	}
 	switch m.Event {
 	case "state":
 		if m.State != nil {
-			a.setState(h, *m.State)
-		}
-	case "select":
-		// A host shows its own sessions, none of another machine.
-		if !a.remoteControl(h) || a.hostOf(m.Select) != h {
-			return
-		}
-		// In the pane kerod has it focus, as kero focus <pane> asks: the
-		// state with it came just before.
-		if s := a.session(m.Select); s != nil && s.PaneByID(s.Focus) != nil {
-			a.focus[s.ID] = s.Focus
-		}
-		a.selectSession(m.Select)
-		if a.win != nil {
-			a.showWindow()
-		}
-	case "action":
-		if !a.remoteControl(h) {
-			return
-		}
-		if act, ok := actions.Find(m.Action); ok && act.Remote {
-			a.from = h
-			a.run(act.ID, m.Args)
-			a.from = nil
-		}
-	case "browser":
-		// kero browser waits on the answer, which refuses when Remote
-		// Control is off, not as an action does, silently.
-		if r := m.Browser; r != nil {
-			a.browse(h, r, func(res *proto.BrowserResult, err error) {
-				ans := proto.BrowserAnswer{Req: r.Req, Result: res}
-				if err != nil {
-					ans.Result, ans.Error = nil, err.Error()
-				}
-				cl.Go("browser.answer", ans, nil)
-			})
+			a.setState(*m.State)
 		}
 	case "notice":
 		// A program's own notification, as a terminal shows it: not
@@ -300,26 +249,21 @@ func (a *App) event(h *host, cl *client.Client, m proto.Message) {
 		if title == "" {
 			title = s.DisplayName(a.set.SessionName)
 		}
-		// A program on another machine says what it likes: the host's
-		// name says where it is.
-		if h.remote() {
-			title = h.name + ": " + title
-		}
 		a.showNotification(n.Session, title, n.Body)
 	}
 }
 
-// setState takes a host's state.
-func (a *App) setState(h *host, st proto.State) {
-	first, hostFirst := !a.loaded, !h.loaded
-	h.loaded = true
+// setState takes kerod's state.
+func (a *App) setState(st proto.State) {
+	first := !a.loaded
+	a.local().loaded = true
 	// A divider dragged keeps the ratios it set, which the daemon hears of
 	// only once it is let go.
 	var dragged *proto.Layout
 	if s := a.session(a.layoutDrag.session); s != nil {
 		dragged = s.Layout
 	}
-	a.mergeState(h, st)
+	a.st.Projects, a.st.Sessions = st.Projects, st.Sessions
 	a.loaded = true
 	if s := a.session(a.layoutDrag.session); s != nil && s.Layout.SameShape(dragged) {
 		s.Layout = dragged
@@ -336,15 +280,10 @@ func (a *App) setState(h *host, st proto.State) {
 			a.dropTerm(id)
 		}
 	}
-	for id := range a.webs {
-		if !live[id] {
-			a.dropWeb(id)
-		}
-	}
 	a.quickChanged()
 	if a.session(a.selected) == nil {
 		a.reselect()
-	} else if first || hostFirst && a.hostOf(a.selected) == h {
+	} else if first {
 		a.selectSession(a.selected)
 	}
 	a.notify(first)
@@ -374,11 +313,6 @@ func (a *App) notify(first bool) {
 	waiting := 0
 	for i := range a.st.Sessions {
 		s := &a.st.Sessions[i]
-		// A host the app lost shows its sessions as they were: what they
-		// say is old news, which tells nothing.
-		if h := a.hostOf(s.ID); h.remote() && h.conn != connReady {
-			continue
-		}
 		prev, seen := a.statuses[s.ID]
 		a.statuses[s.ID] = s.Status
 		if s.Status == proto.Waiting {
@@ -390,17 +324,17 @@ func (a *App) notify(first bool) {
 		var title, body string
 		switch {
 		case s.Status == proto.Waiting && a.set.NotifyWaiting:
-			title, body = locales.NotifyNeedsYouTitle(a.hostedName(s)), s.Message
+			title, body = locales.NotifyNeedsYouTitle(s.DisplayName(a.set.SessionName)), s.Message
 			if body == "" {
 				body = locales.NotifyWaitingBody()
 			}
 		case s.Status == proto.Failed && a.set.NotifyFailed:
-			title, body = locales.NotifyFailedTitle(a.hostedName(s)), s.Message
+			title, body = locales.NotifyFailedTitle(s.DisplayName(a.set.SessionName)), s.Message
 			if body == "" {
 				body = locales.NotifyFailedBody(s.PaneName())
 			}
 		case s.Status == proto.Idle && prev == proto.Working && s.Unread && a.set.NotifyDone && s.Message != "":
-			title, body = locales.NotifyDoneTitle(a.hostedName(s)), s.Message
+			title, body = locales.NotifyDoneTitle(s.DisplayName(a.set.SessionName)), s.Message
 		default:
 			continue
 		}
@@ -410,7 +344,7 @@ func (a *App) notify(first bool) {
 		a.showNotification(s.ID, title, body)
 	}
 	for id := range a.statuses {
-		if h := a.hostOf(id); a.session(id) == nil || h.remote() && h.conn != connReady {
+		if a.session(id) == nil {
 			delete(a.statuses, id)
 		}
 	}
@@ -427,7 +361,7 @@ func (a *App) updateTitle() {
 	}
 	title := "Kero"
 	if s := a.session(a.selected); s != nil {
-		title = a.hostedName(s)
+		title = s.DisplayName(a.set.SessionName)
 	}
 	a.win.SetTitle(title)
 }
@@ -455,42 +389,21 @@ func (a *App) project(id string) *proto.Project {
 
 // group is a project with its sessions, as the sidebar lists them.
 type group struct {
-	host     *host
 	project  proto.Project
 	sessions []*proto.Session
-	// first: the first of its host's in the sidebar, whose header tells
-	// how the app stands with the host.
-	first bool
 }
 
-// key is what the group's collapse is remembered by: its project's id,
-// and for a remote host's sessions of no project, its host's.
-func (g group) key() string {
-	if g.project.ID == "" && g.host.remote() {
-		return "other:" + g.host.name
-	}
-	return g.project.ID
-}
+// key is what the group's collapse is remembered by: its project's id.
+func (g group) key() string { return g.project.ID }
 
-// groups returns the projects of every host, as the sidebar lists them.
+// groups returns the projects, with their sessions, as the sidebar lists
+// them.
 func (a *App) groups() []group {
-	var gs []group
-	for _, h := range a.hosts {
-		gs = append(gs, a.hostGroups(h)...)
-	}
-	return gs
-}
-
-// hostGroups returns a host's projects, with their sessions.
-func (a *App) hostGroups(h *host) []group {
 	var gs []group
 	known := map[string]bool{}
 	for _, p := range a.st.Projects {
-		if a.hostOf(p.ID) != h {
-			continue
-		}
 		known[p.ID] = true
-		g := group{host: h, project: p}
+		g := group{project: p}
 		for i := range a.st.Sessions {
 			if a.st.Sessions[i].Project == p.ID {
 				g.sessions = append(g.sessions, &a.st.Sessions[i])
@@ -498,9 +411,9 @@ func (a *App) hostGroups(h *host) []group {
 		}
 		gs = append(gs, g)
 	}
-	other := group{host: h, project: proto.Project{ID: "", Name: locales.SidebarOtherProject()}}
+	other := group{project: proto.Project{ID: "", Name: locales.SidebarOtherProject()}}
 	for i := range a.st.Sessions {
-		if s := &a.st.Sessions[i]; !known[s.Project] && a.hostOf(s.ID) == h {
+		if s := &a.st.Sessions[i]; !known[s.Project] {
 			other.sessions = append(other.sessions, s)
 		}
 	}
@@ -565,27 +478,25 @@ func (a *App) watching(id string) bool {
 	return id != "" && id == a.selected && a.active && a.focused
 }
 
-// reportView tells each host's kerod which of its sessions the user looks
-// at, which it then never marks unread.
+// reportView tells kerod which session the user looks at, which it then
+// never marks unread.
 func (a *App) reportView() {
-	shown := a.selectedHost()
-	for _, h := range a.hosts {
-		if h.cl == nil {
-			continue
-		}
-		id := ""
-		switch {
-		case a.quick.shown && h == a.local():
-			id = a.prefs.QuickSession
-		case a.watching(a.selected) && h == shown:
-			id = a.selected
-		}
-		if h.viewSent != nil && *h.viewSent == id {
-			continue
-		}
-		h.viewSent = &id
-		h.cl.Go("view", proto.ViewParams{ID: id}, nil)
+	h := a.local()
+	if h.cl == nil {
+		return
 	}
+	id := ""
+	switch {
+	case a.quick.shown:
+		id = a.prefs.QuickSession
+	case a.watching(a.selected):
+		id = a.selected
+	}
+	if h.viewSent != nil && *h.viewSent == id {
+		return
+	}
+	h.viewSent = &id
+	h.cl.Go("view", proto.ViewParams{ID: id}, nil)
 }
 
 // touch moves a terminal to the front of those kept attached, dropping
@@ -628,8 +539,8 @@ func (g *gated) Read(p []byte) (int, error) {
 
 // ensureTerm attaches a terminal to a session, unless one is.
 func (a *App) ensureTerm(id string) {
-	h := a.hostOf(id)
-	if a.terms[id] != nil || h.conn != connReady || a.isBrowser(id) {
+	h := a.local()
+	if a.terms[id] != nil || h.conn != connReady {
 		return
 	}
 	e := &termEntry{started: time.Now()}
@@ -673,7 +584,7 @@ func (a *App) ensureTerm(id string) {
 			}
 			e.term, e.stream = term, stream
 			// Shown, it takes the window's size (claimShown).
-			if s := a.session(a.selected); s != nil && a.here() && slices.Contains(shownPanes(s), id) {
+			if s := a.session(a.selected); s != nil && a.focused && slices.Contains(shownPanes(s), id) {
 				go stream.Claim()
 			}
 			if a.selected == id {
@@ -683,54 +594,17 @@ func (a *App) ensureTerm(id string) {
 	}()
 }
 
-// hereIdle is how long after the user's last input, on the keyboard or
-// mouse, they are taken to be at this machine still; awayIdle how long
-// without it they are taken to have gone, as to another machine's app.
-const (
-	hereIdle = 2 * time.Second
-	awayIdle = 5 * time.Second
-)
-
-// here reports whether the user is at this window: it is focused, and
-// they used the machine just now. A window stays focused on a machine the
-// user left, whose app then moves its panes without them, as when the
-// session it showed closed: the idle time the system tells says they
-// left. A system that tells none leaves it to the window's focus.
-func (a *App) here() bool {
-	if !a.focused {
-		return false
-	}
-	return a.idleTime == nil || a.idleTime() < hereIdle
-}
-
 // claimShown gives the panes the window shows the window's sizes, which
-// another machine's app may have taken (client.Stream.Claim), while the
-// user is here.
+// the quick terminal may have taken (client.Stream.Claim), while the
+// window is focused.
 func (a *App) claimShown() {
 	s := a.session(a.selected)
-	if s == nil || !a.here() {
+	if s == nil || !a.focused {
 		return
 	}
 	for _, id := range shownPanes(s) {
 		if e := a.terms[id]; e != nil && e.stream != nil {
 			go e.stream.Claim()
-		}
-	}
-}
-
-// watchReturn claims the panes the window shows as the user comes back
-// to this machine after a while away, as at another machine's app, which
-// sized them for its own window: they need not type in them or move into
-// them for this window to show them whole.
-func (a *App) watchReturn() {
-	away := false
-	for range time.Tick(time.Second) {
-		switch idle := a.idleTime(); {
-		case idle >= awayIdle:
-			away = true
-		case away && idle < hereIdle:
-			away = false
-			a.update(a.claimShown)
 		}
 	}
 }
@@ -862,7 +736,7 @@ func (a *App) termOptions(id string, conn *gated) terminal.Options {
 		},
 		// The wheel, the user's even over a window not focused, tells they
 		// are in this pane, which then takes this window's size back from
-		// another machine's app (Stream.Claim); it scrolls as it would.
+		// the quick terminal (Stream.Claim); it scrolls as it would.
 		OnScroll: func(int) bool {
 			go conn.Claim()
 			return false
@@ -887,13 +761,6 @@ func (a *App) termOptions(id string, conn *gated) terminal.Options {
 	if binds, ok := termKeybinds(a.set.Shortcuts); ok {
 		o.Keybinds = binds
 		o.NoDefaultKeybinds = true
-	}
-	// Files and images pasted into, or dropped on, a pane of another
-	// machine go there; a local pane's image alone pastes as the path of
-	// a file with it.
-	if a.hostOf(id).remote() {
-		o.OnPaste = func(d transfer.Data) bool { return a.remotePaste(id, d) }
-		o.OnDrop = func(paths []string) bool { return a.remoteDrop(id, paths) }
 	}
 	return o
 }
@@ -1001,14 +868,6 @@ func (a *App) apply(s settings.Settings, save bool) {
 	if old.AppIcon != s.AppIcon && a.win != nil {
 		a.changeAppIcon()
 	}
-	// Only once a browser pane showed a page: until then, no lists are
-	// downloaded.
-	if (old.BlockAds != s.BlockAds || !slices.Equal(old.AdLists, s.AdLists)) && (a.ads.started || len(a.webs) > 0) {
-		a.applyAdBlock()
-	}
-	if !slices.Equal(old.Hosts, s.Hosts) && a.win != nil {
-		a.syncHosts()
-	}
 	if a.win != nil {
 		a.win.Invalidate()
 	}
@@ -1108,25 +967,6 @@ var lineSuffix = regexp.MustCompile(`(:\d+){1,2}$`)
 // file paths printed in the session, relative to its directory, in the
 // app that opens them.
 func (a *App) openLink(id, link string) bool {
-	if h := a.hostOf(id); h.remote() {
-		// A link another machine's program printed opens here only as a
-		// web page; a file:// one, and any path, are the host's; any other,
-		// as of an app of this machine, does not open.
-		if u, err := url.Parse(link); err == nil && strings.Contains(link, "://") {
-			switch strings.ToLower(u.Scheme) {
-			case "http", "https":
-				return false
-			case "file":
-				a.openRemotePath(h, id, u.Path)
-			default:
-				a.toast(locales.HostLinkRefused(h.name, u.Scheme))
-			}
-			return true
-		}
-		// A path of another machine is never a file of this one.
-		a.openRemotePath(h, id, link)
-		return true
-	}
 	if strings.Contains(link, "://") {
 		return false
 	}
@@ -1173,17 +1013,13 @@ func (a *App) workDir(id string) string {
 
 // --- actions ---
 
-// call calls a method of the kerod that has id: a session's, a pane's or
-// a project's, toasting a failure unless done takes it.
-func (a *App) call(id, method string, params any, done func(err error)) {
-	a.callOn(a.hostOf(id), method, params, done)
-}
-
-// callOn calls a method of a host's kerod.
-func (a *App) callOn(h *host, method string, params any, done func(err error)) {
+// call calls a method of the session engine, toasting a failure unless
+// done takes it.
+func (a *App) call(method string, params any, done func(err error)) {
+	h := a.local()
 	if h.cl == nil {
-		// What the app showed at once comes back as the host does: say so.
-		err := errors.New(locales.HostNotConnected(h.label()))
+		// What the app showed at once comes back as the engine does: say so.
+		err := errors.New(locales.ConnNotReady())
 		if done != nil {
 			done(err)
 		} else {
@@ -1208,29 +1044,24 @@ func (a *App) toast(msg string) { a.pendingToast = msg }
 
 // newSession starts a session in a project: in the directory of the
 // session shown when it is the project's, as a terminal's new tab does,
-// else the project's. With no project, it is the shown session's host's.
+// else the project's.
 func (a *App) newSession(projectID string) {
 	if projectID == "" && a.set.TopTabs {
 		if g, ok := a.selectedGroup(); ok {
-			a.newSessionOn(g.host, g.project.ID)
-			return
+			projectID = g.project.ID
 		}
 	}
-	h := a.selectedHost()
-	if projectID != "" {
-		h = a.hostOf(projectID)
-	}
-	a.newSessionOn(h, projectID)
+	a.newProjectSession(projectID)
 }
 
-// newSessionOn starts a session on a host, in a project of its, "" for
-// the one of the session shown there, else the first.
-func (a *App) newSessionOn(h *host, projectID string) {
-	if h.cl == nil {
+// newProjectSession starts a session in a project, "" for the one of the
+// session shown, else the first.
+func (a *App) newProjectSession(projectID string) {
+	if a.local().cl == nil {
 		return
 	}
 	p := proto.CreateParams{Project: projectID}
-	if cur := a.session(a.selected); cur != nil && a.hostOf(cur.ID) == h {
+	if cur := a.session(a.selected); cur != nil {
 		if projectID == "" || cur.Project == projectID {
 			p.Project, p.After = cur.Project, cur.ID
 			if a.set.NewSessionDir == "current" {
@@ -1240,30 +1071,25 @@ func (a *App) newSessionOn(h *host, projectID string) {
 		p.Cols, p.Rows = cur.Cols, cur.Rows
 	}
 	home := proto.Home()
-	if h.remote() {
-		home = "~" // the host's, as kerod there takes it
-	}
 	switch a.set.NewSessionDir {
 	case "home":
 		p.Dir = home
 	case "custom":
 		p.Dir = home
-		if !h.remote() {
-			if dir := expandHome(a.set.NewSessionPath); isDir(dir) {
-				p.Dir = dir
-			}
+		if dir := expandHome(a.set.NewSessionPath); isDir(dir) {
+			p.Dir = dir
 		}
 	}
-	if p.Project == "" && len(a.projectsOf(h)) == 0 && a.set.NewSessionDir != "custom" {
+	if p.Project == "" && len(a.st.Projects) == 0 && a.set.NewSessionDir != "custom" {
 		p.Dir = home
 	}
-	a.create(h, p, "")
+	a.create(p, "")
 }
 
-// newSessionWithShell starts a session on h in projectID with shellID,
+// newSessionWithShell starts a session in projectID with shellID,
 // ignoring global and workspace default folder and command settings.
-func (a *App) newSessionWithShell(h *host, projectID, shellID string) {
-	if h == nil || h.cl == nil {
+func (a *App) newSessionWithShell(projectID, shellID string) {
+	if a.local().cl == nil {
 		return
 	}
 	p := proto.CreateParams{
@@ -1271,13 +1097,13 @@ func (a *App) newSessionWithShell(h *host, projectID, shellID string) {
 		Shell:      strings.TrimSpace(shellID),
 		NoDefaults: true,
 	}
-	if cur := a.session(a.selected); cur != nil && a.hostOf(cur.ID) == h {
+	if cur := a.session(a.selected); cur != nil {
 		if projectID == "" || cur.Project == projectID {
 			p.Project, p.After = cur.Project, cur.ID
 		}
 		p.Cols, p.Rows = cur.Cols, cur.Rows
 	}
-	a.create(h, p, "")
+	a.create(p, "")
 }
 
 // expandHome makes a path of ~/… this machine's home's.
@@ -1297,10 +1123,10 @@ func isDir(p string) bool {
 	return err == nil && st.IsDir()
 }
 
-// create starts a session on a host, and shows it, opening the project
-// expand in the sidebar.
-func (a *App) create(h *host, p proto.CreateParams, expand string) {
-	cl := h.cl
+// create starts a session, and shows it, opening the project expand in
+// the sidebar.
+func (a *App) create(p proto.CreateParams, expand string) {
+	cl := a.local().cl
 	if cl == nil {
 		return
 	}
@@ -1316,19 +1142,18 @@ func (a *App) create(h *host, p proto.CreateParams, expand string) {
 				delete(a.prefs.Collapsed, expand)
 			}
 			// The state with it may come after the answer.
-			a.addPending(h, s)
+			a.addPending(s)
 			a.selectSession(s.ID)
 		})
 	}()
 }
 
-// addPending puts a session just created into the state until its host's
+// addPending puts a session just created into the state until kerod's
 // comes with it.
-func (a *App) addPending(h *host, s proto.Session) {
+func (a *App) addPending(s proto.Session) {
 	if a.session(s.ID) != nil {
 		return
 	}
-	a.own(h, s)
 	a.st.Sessions = append(a.st.Sessions, s)
 	if a.project(s.Project) == nil {
 		a.st.Projects = append(a.st.Projects, proto.Project{ID: s.Project, Name: proto.DirName(s.Dir), Dir: s.Dir})
@@ -1336,17 +1161,9 @@ func (a *App) addPending(h *host, s proto.Session) {
 }
 
 // openProject asks for a folder, and starts a session there, in its
-// project: of this machine, with the system's dialog, else, with hosts,
-// of any machine, with the app's picker, from the shown session's.
+// project.
 func (a *App) openProject() {
-	// With hosts, the app's picker, which goes to any machine, this one
-	// too, as the sidebar has no host of its own to start on.
-	if h := a.selectedHost(); h.remote() || len(a.hosts) > 1 {
-		a.openProjectOn(h)
-		return
-	}
-	h := a.local()
-	if h.cl == nil {
+	if a.local().cl == nil {
 		return
 	}
 	win := a.win
@@ -1358,26 +1175,26 @@ func (a *App) openProject() {
 		if err != nil || len(paths) == 0 {
 			return
 		}
-		a.update(func() { a.openProjectAt(h, paths[0]) })
+		a.update(func() { a.openProjectAt(paths[0]) })
 	}()
 }
 
-// openProjectAt starts a session in a folder of a host, in its project.
-func (a *App) openProjectAt(h *host, dir string) {
-	cl, local := h.cl, !h.remote()
+// openProjectAt starts a session in a folder, in its project.
+func (a *App) openProjectAt(dir string) {
+	cl := a.local().cl
 	if cl == nil {
 		return
 	}
-	go a.openProjectDirs(h, cl, []string{dir}, local)
+	go a.openProjectDirs(cl, []string{dir})
 }
 
-// openProjectDirs runs off the UI thread with the host and client captured.
-func (a *App) openProjectDirs(h *host, cl *client.Client, dirs []string, local bool) {
+// openProjectDirs starts a session in each folder, in its project, off
+// the UI thread, with the client captured.
+func (a *App) openProjectDirs(cl *client.Client, dirs []string) {
 	seen := map[string]bool{}
 	var errs []error
 	for _, dir := range dirs {
-		// Remote paths are validated by their host, not this machine's path rules.
-		if local && !filepath.IsAbs(dir) {
+		if !filepath.IsAbs(dir) {
 			errs = append(errs, fmt.Errorf("not an absolute directory: %s", dir))
 			continue
 		}
@@ -1396,20 +1213,20 @@ func (a *App) openProjectDirs(h *host, cl *client.Client, dirs []string, local b
 			continue
 		}
 		a.update(func() {
-			if h.cl != cl {
+			if a.local().cl != cl {
 				return
 			}
 			delete(a.prefs.Collapsed, p.ID)
 			if a.project(p.ID) == nil {
 				a.st.Projects = append(a.st.Projects, p)
 			}
-			a.addPending(h, s)
+			a.addPending(s)
 			a.selectSession(s.ID)
 		})
 	}
 	if err := errors.Join(errs...); err != nil {
 		a.update(func() {
-			if h.cl == cl {
+			if a.local().cl == cl {
 				a.toast(err.Error())
 			}
 		})
@@ -1427,7 +1244,7 @@ func (a *App) closeSession(id string, ask bool) {
 	if s == nil {
 		return
 	}
-	if ask && s.Worktree != nil && a.hostOf(id).cl != nil {
+	if ask && s.Worktree != nil && a.local().cl != nil {
 		a.askCloseWorktree(id)
 		return
 	}
@@ -1452,7 +1269,6 @@ func (a *App) endSession(id string, p proto.CloseParams) {
 	if s == nil {
 		return
 	}
-	h := a.hostOf(id)
 	stayEmpty := false
 	if id == a.selected {
 		// The next session takes its place, else the one before.
@@ -1491,7 +1307,7 @@ func (a *App) endSession(id string, p proto.CloseParams) {
 		a.dropTerm(p.ID)
 	}
 	a.st.Sessions = slices.DeleteFunc(a.st.Sessions, func(x proto.Session) bool { return x.ID == id })
-	a.callOn(h, "close", p, nil)
+	a.call("close", p, nil)
 	if stayEmpty {
 		a.reportView()
 		a.updateTitle()
@@ -1514,7 +1330,7 @@ func (a *App) closeAllSessions(g group) {
 }
 
 func (a *App) restartSession(id string) {
-	a.call(id, "restart", proto.IDParams{ID: id}, nil)
+	a.call("restart", proto.IDParams{ID: id}, nil)
 }
 
 func (a *App) startRename(id string) {
@@ -1534,7 +1350,7 @@ func (a *App) commitRename() {
 		return
 	}
 	s.Name = name // at once; the daemon's state follows
-	a.call(id, "rename", proto.RenameParams{ID: id, Name: name}, nil)
+	a.call("rename", proto.RenameParams{ID: id, Name: name}, nil)
 	a.focusTerminal()
 	a.updateTitle()
 }
@@ -1553,7 +1369,7 @@ func (a *App) commitProjectRename() {
 	for i := range a.st.Projects {
 		if p := &a.st.Projects[i]; p.ID == id && name != "" && name != p.Name {
 			p.Name = name // at once; the daemon's state follows
-			a.call(id, "project.rename", proto.ProjectParams{ID: id, Name: name}, nil)
+			a.call("project.rename", proto.ProjectParams{ID: id, Name: name}, nil)
 		}
 	}
 	a.focusTerminal()
@@ -1590,7 +1406,7 @@ func (a *App) setProjectCommand(id, command string) {
 				return
 			}
 			p.Command = cmd // at once; the daemon's state follows
-			a.call(id, "project.command", proto.ProjectParams{ID: id, Command: cmd}, nil)
+			a.call("project.command", proto.ProjectParams{ID: id, Command: cmd}, nil)
 			return
 		}
 	}
@@ -1600,7 +1416,7 @@ func (a *App) moveSession(id, project string) {
 	if s := a.session(id); s != nil {
 		s.Project = project
 	}
-	a.call(id, "move", proto.MoveParams{ID: id, Project: project, Index: -1}, nil)
+	a.call("move", proto.MoveParams{ID: id, Project: project, Index: -1}, nil)
 }
 
 func (a *App) selectOffset(d int) {
@@ -1684,14 +1500,13 @@ func (a *App) toggleProject(id string) {
 	a.savePrefs()
 }
 
-// quitAndEnd ends every session of this machine, and its kerod, then
-// quits: other machines' keep running.
+// quitAndEnd ends every session, for good, then quits: the next run has
+// none to start again.
 func (a *App) quitAndEnd() {
-	n := len(a.sessionsOf(a.local()))
 	a.confirm = &confirmation{
 		open:    true,
 		title:   locales.ConfirmQuitAllTitle(),
-		detail:  quitAllDetail(n, len(a.hosts) > 1),
+		detail:  locales.ConfirmQuitAllDetail(len(a.st.Sessions)),
 		action:  locales.ConfirmQuitAllAction(),
 		destroy: true,
 		run: func() {
@@ -1706,70 +1521,43 @@ func (a *App) quitAndEnd() {
 	}
 }
 
-// daemonStale reports whether kerod runs another version of Kero than
-// this one, as after an update: it speaks the protocol, but runs the code
-// of before until it restarts.
-func (a *App) daemonStale() bool { return a.local().stale() }
-
-// offerRestart restarts kerod into this version of Kero, asking first
-// while programs run in sessions, as the restart ends them.
-func (a *App) offerRestart() {
-	h := a.local()
-	n := a.busyCount(h)
-	if n == 0 {
-		a.restartDaemon()
+// quit quits Kero from its Quit commands, asking first while programs
+// run in its sessions, as quitting ends them. The system ending Kero, as
+// at a logoff, and an update's relaunch do not ask.
+func (a *App) quit() {
+	if q := a.quitQuestion(); q != nil {
+		a.confirm = q
+		a.showWindow()
 		return
 	}
-	was := locales.RestartEarlierVersion()
-	if h.daemonApp != "" {
-		was = h.daemonApp
+	mygo.App.Quit()
+}
+
+// quitQuestion is what quit asks while programs run in sessions, nil when
+// none does, or the user said not to ask (confirm-close).
+func (a *App) quitQuestion() *confirmation {
+	n := a.busyCount()
+	if n == 0 || !a.set.ConfirmClose {
+		return nil
 	}
-	a.confirm = &confirmation{
+	return &confirmation{
 		open:    true,
-		title:   locales.ConfirmRestartServiceTitle(),
-		detail:  locales.RestartStaleDetail(was, mygo.App.Version(), locales.RestartRunning(n)),
-		action:  locales.CommonRestartService(),
+		title:   locales.ConfirmQuitTitle(),
+		detail:  locales.ConfirmQuitDetail(n),
+		action:  locales.MenuQuit(),
 		destroy: true,
-		run:     a.restartDaemon,
+		run:     mygo.App.Quit,
 	}
 }
 
-// busyCount counts a host's sessions whose programs a restart of its
-// kerod would end.
-func (a *App) busyCount(h *host) int {
+// busyCount counts the sessions with a program running in a pane, which
+// quitting ends.
+func (a *App) busyCount() int {
 	n := 0
-	for _, s := range a.sessionsOf(h) {
-		if busy(&s) {
+	for _, s := range a.st.Sessions {
+		if slices.ContainsFunc(s.Panes, func(p proto.Pane) bool { return p.Status != proto.Exited && p.Process != "" }) {
 			n++
 		}
 	}
 	return n
-}
-
-// restartDaemon restarts this machine's kerod, as when it is of another
-// version: its sessions start again where they were, with their
-// scrollback.
-func (a *App) restartDaemon() {
-	h := a.local()
-	h.conn = connConnecting
-	go func() {
-		err := stopDaemon()
-		a.update(func() {
-			if err != nil {
-				h.conn, h.err = connFailed, err.Error()
-				return
-			}
-			a.connect()
-		})
-	}()
-}
-
-// quitAllDetail says what Quit and End All ends: this machine's sessions,
-// as other machines' keep running.
-func quitAllDetail(n int, hosts bool) string {
-	d := locales.ConfirmQuitAllDetail(n)
-	if hosts {
-		d += " " + locales.ConfirmQuitAllHosts()
-	}
-	return d
 }

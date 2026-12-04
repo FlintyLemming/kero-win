@@ -17,7 +17,6 @@ import (
 // optionally backed by a folder, with default shell and command settings.
 type workspaceAsk struct {
 	open    bool
-	host    *host
 	name    string
 	dir     string
 	command string
@@ -25,27 +24,11 @@ type workspaceAsk struct {
 	err     string
 }
 
-// startNewWorkspace opens the New Workspace dialog on h (or the selected host).
-func (a *App) startNewWorkspace(h *host) {
-	if h == nil {
-		h = a.selectedHost()
-	}
-	if h == nil {
-		h = a.local()
-	}
-	if h != nil {
-		if h.remote() && h.cl == nil {
-			a.toast(locales.HostNotConnected(h.name))
-			return
-		}
-		if !h.remote() {
-			a.ensureLocalShells()
-		}
-		if h.cl != nil {
-			a.fetchShells(h)
-		}
-	}
-	a.wsAsk = &workspaceAsk{open: true, host: h}
+// startNewWorkspace opens the New Workspace dialog.
+func (a *App) startNewWorkspace() {
+	a.ensureLocalShells()
+	a.fetchShells()
+	a.wsAsk = &workspaceAsk{open: true}
 }
 
 func (a *App) workspaceView(c *ui.Context, pal *palette) {
@@ -53,18 +36,6 @@ func (a *App) workspaceView(c *ui.Context, pal *palette) {
 	if d == nil {
 		return
 	}
-	// When the remote folder picker is open for this dialog, let the picker
-	// own keyboard focus and Escape while preserving the form state.
-	if a.picker.open {
-		return
-	}
-	if d.host == nil {
-		d.host = a.selectedHost()
-	}
-	if d.host == nil {
-		d.host = a.local()
-	}
-
 	const fieldWidth = 396
 	var nameIn, dirIn, cmdIn ui.Element
 	submit := false
@@ -78,31 +49,6 @@ func (a *App) workspaceView(c *ui.Context, pal *palette) {
 			ui.Text(c, locales.WorkspaceNewTitle()).FontSize(14).FontWeight(600).TextColor(pal.text)
 			ui.Text(c, locales.WorkspaceNewDetail()).FontSize(12.5).TextColor(pal.textMuted).Wrap()
 		})
-
-		if len(a.hosts) > 1 {
-			prevHost := d.host
-			ui.Column(c).Gap(6).Children(func() {
-				ui.Text(c, locales.WorkspaceHostLabel()).FontSize(12).FontWeight(500).TextColor(pal.textMuted)
-				popup(c, "host", &d.host, a.hosts, func(h *host) string {
-					if h == nil {
-						return ""
-					}
-					return h.label()
-				}, fieldWidth, pal)
-			})
-			if d.host != prevHost {
-				d.shell = ""
-				d.err = ""
-				if d.host != nil {
-					if !d.host.remote() {
-						a.ensureLocalShells()
-					}
-					if d.host.cl != nil {
-						a.fetchShells(d.host)
-					}
-				}
-			}
-		}
 
 		ui.Column(c).Gap(6).Children(func() {
 			ui.Text(c, locales.WorkspaceNameLabel()).FontSize(12).FontWeight(500).TextColor(pal.textMuted)
@@ -126,7 +72,7 @@ func (a *App) workspaceView(c *ui.Context, pal *palette) {
 			})
 		})
 
-		opts, defName := a.hostShellOptions(d.host)
+		opts, defName := a.shellOptions()
 		shellIDs := make([]string, 0, len(opts)+1)
 		shellIDs = append(shellIDs, "")
 		autoLabel := locales.SidebarDefaultShellAuto()
@@ -147,7 +93,7 @@ func (a *App) workspaceView(c *ui.Context, pal *palette) {
 				if lbl, ok := shellLabels[id]; ok {
 					return lbl
 				}
-				return a.hostShellLabel(d.host, id)
+				return a.shellLabel(id)
 			}, fieldWidth, pal)
 		})
 
@@ -174,7 +120,7 @@ func (a *App) workspaceView(c *ui.Context, pal *palette) {
 		a.submitNewWorkspace(d)
 	}
 
-	if !d.open && !a.picker.open {
+	if !d.open {
 		a.wsAsk = nil
 		a.focusTerminal()
 	}
@@ -187,17 +133,12 @@ func (a *App) submitNewWorkspace(d *workspaceAsk) {
 		d.err = locales.WorkspaceNeedNameOrFolder()
 		return
 	}
-	h := d.host
-	if h == nil {
-		h = a.local()
-	}
-	if h == nil || h.cl == nil {
-		if h != nil {
-			d.err = locales.HostNotConnected(h.name)
-		}
+	cl := a.local().cl
+	if cl == nil {
+		d.err = locales.ConnNotReady()
 		return
 	}
-	if dir != "" && !h.remote() {
+	if dir != "" {
 		expanded := expandHome(dir)
 		if abs, err := filepath.Abs(expanded); err == nil {
 			expanded = abs
@@ -214,20 +155,10 @@ func (a *App) submitNewWorkspace(d *workspaceAsk) {
 	cmd := strings.TrimSpace(d.command)
 	sh := strings.TrimSpace(d.shell)
 	d.open = false
-	go a.createWorkspace(h, h.cl, name, dir, cmd, sh)
+	go a.createWorkspace(cl, name, dir, cmd, sh)
 }
 
 func (a *App) chooseWorkspaceFolder(d *workspaceAsk) {
-	h := d.host
-	if h == nil {
-		h = a.local()
-	}
-	if h != nil && h.remote() {
-		a.pickFolderOn(h, func(pickedHost *host, dir string) {
-			a.applyWorkspaceFolderPick(d, pickedHost, dir)
-		})
-		return
-	}
 	win := a.win
 	if win == nil {
 		return
@@ -244,24 +175,20 @@ func (a *App) chooseWorkspaceFolder(d *workspaceAsk) {
 			if a.wsAsk != d {
 				return
 			}
-			a.applyWorkspaceFolderPick(d, h, paths[0])
+			a.applyWorkspaceFolderPick(d, paths[0])
 		})
 	}()
 }
 
-func (a *App) applyWorkspaceFolderPick(d *workspaceAsk, h *host, dir string) {
+func (a *App) applyWorkspaceFolderPick(d *workspaceAsk, dir string) {
 	d.dir = dir
 	d.err = ""
-	if h != nil && h != d.host {
-		d.host = h
-		d.shell = ""
-	}
 	if strings.TrimSpace(d.name) == "" && dir != "" {
 		d.name = proto.DirName(dir)
 	}
 }
 
-func (a *App) createWorkspace(h *host, cl *client.Client, name, dir, command, shell string) {
+func (a *App) createWorkspace(cl *client.Client, name, dir, command, shell string) {
 	var p proto.Project
 	err := cl.Call("project.create", proto.ProjectParams{
 		Name:    name,
@@ -271,7 +198,7 @@ func (a *App) createWorkspace(h *host, cl *client.Client, name, dir, command, sh
 	}, &p)
 	if err != nil {
 		a.update(func() {
-			if h.cl == cl {
+			if a.local().cl == cl {
 				a.toast(err.Error())
 			}
 		})
@@ -281,7 +208,7 @@ func (a *App) createWorkspace(h *host, cl *client.Client, name, dir, command, sh
 	if command != "" && p.Command != command {
 		if err := cl.Call("project.command", proto.ProjectParams{ID: p.ID, Command: command}, nil); err != nil {
 			a.update(func() {
-				if h.cl == cl {
+				if a.local().cl == cl {
 					a.toast(err.Error())
 				}
 			})
@@ -292,7 +219,7 @@ func (a *App) createWorkspace(h *host, cl *client.Client, name, dir, command, sh
 	if shell != "" && p.Shell != shell {
 		if err := cl.Call("project.shell", proto.ProjectParams{ID: p.ID, Shell: shell}, nil); err != nil {
 			a.update(func() {
-				if h.cl == cl {
+				if a.local().cl == cl {
 					a.toast(err.Error())
 				}
 			})
@@ -304,7 +231,7 @@ func (a *App) createWorkspace(h *host, cl *client.Client, name, dir, command, sh
 	var s proto.Session
 	if err := cl.Call("create", proto.CreateParams{Project: p.ID, Dir: p.Dir}, &s); err != nil {
 		a.update(func() {
-			if h.cl == cl {
+			if a.local().cl == cl {
 				a.toast(err.Error())
 			}
 		})
@@ -312,14 +239,14 @@ func (a *App) createWorkspace(h *host, cl *client.Client, name, dir, command, sh
 	}
 
 	a.update(func() {
-		if h.cl != cl {
+		if a.local().cl != cl {
 			return
 		}
 		delete(a.prefs.Collapsed, p.ID)
 		if a.project(p.ID) == nil {
 			a.st.Projects = append(a.st.Projects, p)
 		}
-		a.addPending(h, s)
+		a.addPending(s)
 		a.selectProject(p.ID)
 		a.selectSession(s.ID)
 	})

@@ -8,10 +8,6 @@
     "items": ["sessions", "panes", "status", "changes"]
   },
   {
-    "title": "Automation",
-    "items": ["cli", "remote"]
-  },
-  {
     "title": "Reference",
     "items": ["configuration", "shortcuts"]
   }

@@ -189,8 +189,8 @@ const MaxLine = 64 << 20
 var ErrLineTooLong = errors.New("proto: line too long")
 
 // ReadLine reads a line of at most max bytes, its newline included, so
-// that the other side of a connection, as a host far away, cannot make
-// this one hold a line without end.
+// that the other side of a connection cannot make this one hold a line
+// without end.
 func ReadLine(r *bufio.Reader, max int) ([]byte, error) {
 	var line []byte
 	for {

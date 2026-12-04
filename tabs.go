@@ -31,8 +31,7 @@ func (a *App) groupKeyOf(s *proto.Session) string {
 	if s == nil {
 		return ""
 	}
-	h := a.hostOf(s.ID)
-	for _, g := range a.hostGroups(h) {
+	for _, g := range a.groups() {
 		for _, o := range g.sessions {
 			if o.ID == s.ID {
 				return g.key()
@@ -114,7 +113,6 @@ func (a *App) moveSessionIndex(id, project string, index int) {
 	if s == nil {
 		return
 	}
-	h := a.hostOf(id)
 	cur := slices.IndexFunc(a.st.Sessions, func(x proto.Session) bool { return x.ID == id })
 	if cur >= 0 {
 		moved := a.st.Sessions[cur]
@@ -125,7 +123,7 @@ func (a *App) moveSessionIndex(id, project string, index int) {
 		at, n := len(a.st.Sessions), 0
 		for j := range a.st.Sessions {
 			o := &a.st.Sessions[j]
-			if o.Project != moved.Project || a.hostOf(o.ID) != h {
+			if o.Project != moved.Project {
 				continue
 			}
 			if index >= 0 && n == index {
@@ -138,7 +136,7 @@ func (a *App) moveSessionIndex(id, project string, index int) {
 		a.st.Sessions = slices.Insert(a.st.Sessions, at, moved)
 	}
 	a.revealTab = id
-	a.call(id, "move", proto.MoveParams{ID: id, Project: project, Index: index}, nil)
+	a.call("move", proto.MoveParams{ID: id, Project: project, Index: index}, nil)
 }
 
 func (a *App) reorderTab(id string, g group, at int) {
@@ -206,7 +204,7 @@ func (a *App) projectGroupView(c *ui.Context, pal *palette, g group, gi, at int,
 	grp.Opacity(grp.Animate("moving", 1-0.6*b2f(moving), 120*time.Millisecond))
 	grp.Children(func() {
 		a.projectRow(c, pal, g, gi, moving, n)
-		if a.projMove.id != "" && a.projMove.host == g.host && at >= 0 {
+		if a.projMove.id != "" && at >= 0 {
 			a.insertionLine(c, pal, g, gi, at)
 		}
 	})
@@ -240,13 +238,10 @@ func (a *App) projectRow(c *ui.Context, pal *palette, g group, gi int, moving bo
 	}
 	row.Background(row.AnimateColor("bg", bg, ui.Animation{Duration: 110 * time.Millisecond}))
 
-	if g.host.remote() && g.host.conn != connReady {
-		row.Opacity(0.55)
-	}
-	if id != "" && !renaming && len(a.hostProjects(g.host)) > 1 {
-		row.Drag(projectDrag{g.host, id})
+	if id != "" && !renaming && len(a.st.Projects) > 1 {
+		row.Drag(projectDrag{id})
 		if row.Dragging() {
-			a.projMove.host, a.projMove.id = g.host, id
+			a.projMove.id = id
 			floating(row.Background(pal.popover), pal)
 		} else if moving {
 			a.defer_(func() {
@@ -295,13 +290,7 @@ func (a *App) projectRow(c *ui.Context, pal *palette, g group, gi int, moving bo
 				} else if !selected && len(g.sessions) == 0 {
 					title.TextColor(pal.textMuted)
 				}
-				if g.host.remote() {
-					a.hostTag(c, pal, g.host)
-				}
 				ui.Spacer(c)
-				if g.first && g.host.remote() && !a.hostNeedsRow(g.host) {
-					a.hostState(c, pal, g.host)
-				}
 				if c.Modifiers() == ui.Cmd && index <= 9 {
 					ui.Text(c, actions.Glyphs(fmt.Sprintf("CmdOrCtrl+%d", index))).FontSize(12).TextColor(pal.textMuted).FontFeatures("tnum").SingleLine().Shrink(0)
 				}
@@ -317,7 +306,7 @@ func (a *App) projectRow(c *ui.Context, pal *palette, g group, gi int, moving bo
 			case a.set.SidebarCount:
 				subText = locales.SidebarSessionsCount(len(g.sessions))
 			case g.project.Dir != "":
-				subText = g.host.shortDir(g.project.Dir)
+				subText = proto.ShortDir(g.project.Dir)
 			default:
 				subText = locales.SidebarSessionsCount(len(g.sessions))
 			}
@@ -338,7 +327,7 @@ func (a *App) projectRow(c *ui.Context, pal *palette, g group, gi int, moving bo
 					name, count := g.project.Name, len(g.sessions)
 					a.defer_(func() {
 						if count == 0 {
-							a.call(id, "project.close", proto.IDParams{ID: id}, nil)
+							a.call("project.close", proto.IDParams{ID: id}, nil)
 							return
 						}
 						a.confirm = &confirmation{
@@ -347,7 +336,7 @@ func (a *App) projectRow(c *ui.Context, pal *palette, g group, gi int, moving bo
 							detail:  locales.ConfirmCloseProjectDetail(count),
 							action:  locales.SidebarCloseProject(),
 							destroy: true,
-							run:     func() { a.call(id, "project.close", proto.IDParams{ID: id}, nil) },
+							run:     func() { a.call("project.close", proto.IDParams{ID: id}, nil) },
 						}
 					})
 				}
@@ -392,14 +381,14 @@ func (a *App) topTabsBar(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 				}
 			})
 			btn := iconButton(c, "new-tab", plusIcon, a.tip(locales.ActionNewSession(), "session.new"), pal, func() {
-				a.newSessionOn(g.host, g.project.ID)
+				a.newProjectSession(g.project.ID)
 			})
-			a.newTabShellMenu(btn, g.host, g.project.ID)
+			a.newTabShellMenu(btn, g.project.ID)
 		} else {
 			btn := iconButton(c, "new-tab", plusIcon, a.tip(locales.ActionNewSession(), "session.new"), pal, func() {
 				a.newSession("")
 			})
-			a.newTabShellMenu(btn, a.selectedHost(), "")
+			a.newTabShellMenu(btn, "")
 		}
 		ui.Box(c.Key("drag")).Grow(1).MinWidth(12).AlignSelf(ui.Stretch).DragWindow()
 		if a.workSession() != nil {
@@ -436,7 +425,7 @@ func (a *App) sessionTabItem(c *ui.Context, pal *palette, g group, s *proto.Sess
 		if a.tabMove.id != "" && a.tabMove.key == key && at == i {
 			ui.Box(c.Key("drop-l")).Width(2).Height(22).Radius(1).Background(pal.accent).Margin(0, 2, 0, 0).PassThrough()
 		}
-		tab := ui.Row(c.Key("tab-" + sid)).Height(34).MinWidth(112).MaxWidth(210).Shrink(0).
+		tab := ui.Row(c.Key("tab-"+sid)).Height(34).MinWidth(112).MaxWidth(210).Shrink(0).
 			Padding(0, 6, 0, 10).Gap(6).AlignItems(ui.Center).Radius(9)
 		if a.revealTab == sid {
 			a.revealTab = ""
@@ -475,9 +464,6 @@ func (a *App) sessionTabItem(c *ui.Context, pal *palette, g group, s *proto.Sess
 		}
 		tab.Background(tab.AnimateColor("bg", bg, ui.Animation{Duration: 110 * time.Millisecond}))
 		tab.Opacity(tab.Animate("moving", 1-0.6*b2f(moving), 120*time.Millisecond))
-		if h := a.hostOf(sid); h.remote() && h.conn != connReady {
-			tab.Opacity(0.55)
-		}
 		if !renaming && len(g.sessions) > 1 {
 			tab.Drag(tabDrag{key, sid})
 			if tab.Dragging() {
@@ -497,7 +483,7 @@ func (a *App) sessionTabItem(c *ui.Context, pal *palette, g group, s *proto.Sess
 		if tab.DoubleClicked() {
 			a.startRename(sid)
 		}
-		tip := a.hostOf(sid).shortDir(s.WorkDir())
+		tip := proto.ShortDir(s.WorkDir())
 		if s.Process != "" {
 			tip = s.Process + " · " + tip
 		}

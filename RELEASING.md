@@ -2,8 +2,8 @@
 
 A release is a tag: pushing `vX.Y.Z` runs the Release workflow
 (`.github/workflows/release.yml`), which builds the app for macOS, Windows
-and Linux, the server build for each platform, runs the tests, and leaves
-it all in a draft release. Publishing the draft releases it.
+and Linux, runs the tests, and leaves it all in a draft release.
+Publishing the draft releases it.
 
 ## Steps
 
@@ -13,9 +13,9 @@ it all in a draft release. Publishing the draft releases it.
 3. Add its section to the top of `CHANGELOG.md`: what changed since the
    last release (`git log vX.Y.Z..HEAD`), for the people who use Kero,
    not for who reads the code. Name settings as the app shows them
-   (Settings › Hosts), credit outside contributors (Thanks @name), and
-   say when hosts get a change with their next update. Leave out what
-   changes nothing a user would notice, and fixes not confirmed to work.
+   (Settings › General), and credit outside contributors (Thanks @name).
+   Leave out what changes nothing a user would notice, and fixes not
+   confirmed to work.
 4. Commit both as `Release X.Y.Z`, tag it `vX.Y.Z`, and push `main` and
    the tag:
 
@@ -49,6 +49,5 @@ it all in a draft release. Publishing the draft releases it.
    published release stays as it is.
 
 The tag must match `mygo.json`'s version, or the run stops at its first
-job. Kero is released, so changes keep older apps, kerods and config
-files working: `proto.Version` goes up only for a breaking change to the
-protocol, not for a new optional field or frame.
+job. Kero is released, so changes keep older config files and saved
+sessions (`state.json`) working.

@@ -11,7 +11,7 @@ import (
 
 // The modes of Keep computer awake (settings.KeepAwakeModes): off, the
 // system's own sleep; on, kept awake while Kero runs; working, kept awake
-// while a pane of this machine's works.
+// while a pane works.
 const (
 	awakeOff     = "off"
 	awakeOn      = "on"
@@ -19,29 +19,25 @@ const (
 )
 
 // keepAwake holds the computer awake, or lets it sleep, as the mode and
-// this machine's sessions ask: a session of another host's working
-// keeps that machine busy, not this one.
+// the sessions ask.
 func (a *App) keepAwake() {
 	hold := false
 	switch a.set.KeepAwake {
 	case awakeOn:
 		hold = true
 	case awakeWorking:
-		hold = anyWorking(a.st.Sessions, func(id string) bool { return !a.hostOf(id).remote() })
+		hold = anyWorking(a.st.Sessions)
 	}
 	a.awake.hold(hold)
 }
 
-// anyWorking tells whether a pane of the sessions local takes is Working.
+// anyWorking tells whether a pane of the sessions is Working.
 // Every pane counts, not only the one the session's status comes from,
 // which a pane waiting for the user, or one with output unread, is ahead
 // of.
-func anyWorking(sessions []proto.Session, local func(id string) bool) bool {
+func anyWorking(sessions []proto.Session) bool {
 	for i := range sessions {
 		s := &sessions[i]
-		if !local(s.ID) {
-			continue
-		}
 		for j := range s.Panes {
 			if s.Panes[j].Status == proto.Working {
 				return true

@@ -31,12 +31,6 @@ keybind = cmd+shift+d=pane.split.down
 
 文件里只需写你要改的项，其余都保持默认。
 
-```sh
-kero config edit              # 在 $EDITOR 中打开
-kero config show              # 列出所有配置项及其当前值
-kero config check             # 报告未知的配置项、无效的值和agents.toml 的问题
-```
-
 ## 通用
 
 | 配置项                  | 默认值    | 说明                                                          |
@@ -46,8 +40,8 @@ kero config check             # 报告未知的配置项、无效的值和agents
 | `sidebar-rows`          | `detailed` | 侧边栏如何显示会话：`detailed` 在第二行显示状态消息，没有时显示分支和改动；`compact` 只占一行 |
 | `sidebar-session-count` | `true`    | 在侧边栏的项目名称旁显示其包含的会话数量 |
 | `focus-follows-mouse`   | `false`   | 指针移入哪个窗格，就聚焦哪个窗格                              |
-| `confirm-close`         | `true`    | 关闭仍有程序在运行的窗格前先确认                              |
-| `restore-sessions`      | `true`    | kerod 重启后（例如开机后）重新启动之前的会话                   |
+| `confirm-close`         | `true`    | 关闭仍有程序在运行的窗格前，或有程序运行时退出 Kero 前先确认 |
+| `restore-sessions`      | `true`    | 打开 Kero 时，在保留回滚缓冲的情况下重新启动之前的会话         |
 | `resume-agents`         | `true`    | 会话重新启动时，恢复每个窗格中智能体的对话                    |
 | `session-history`       | `false`   | 在侧边栏中列出智能体已结束的对话，可恢复或归档（[详情](./sessions.md#ended-sessions)） |
 | `macos-show-app-icon`   | `dock-and-menubar` | 在 macOS 上显示 Kero 图标的位置：`dock-and-menubar`、`dock` 或 `menubar`。图标显示在菜单栏时，关闭窗口后 Kero 会继续在那里运行。Windows 和 Linux 上始终显示在通知区域，关闭窗口后同样会继续运行 |
@@ -107,23 +101,6 @@ kero config check             # 报告未知的配置项、无效的值和agents
 | `dock-badge`        | `true`  | 在 Dock 图标上显示有多少会话需要你             |
 | `dock-bounce`       | `false` | 有会话开始需要你时，Dock 图标跳动一次          |
 
-## 智能体
-
-| 配置项           | 默认值  | 说明                                                |
-| ---------------- | ------- | --------------------------------------------------- |
-| `remote-control` | `true`  | 允许 `kero do` 和 `kero focus` 操控应用             |
-
-## 主机
-
-应用会显示这些机器上的会话，`kero -H` 也能连到它们。参见[远程主机](./remote.md)。
-
-| 配置项         | 默认值  | 说明 |
-| -------------- | ------- | ---- |
-| `host`         |         | 一台主机，写作 `name=address`：通过 SSH 连接时用 `me@devbox` 或 `ssh://…`，WSL 用 `wsl://distro`，kerod 的 tailnet 监听地址用 `http(s)://…`。在后面加上 ` remote-control` 可允许它的程序操控应用，加上 ` color=teal`（red、orange、amber、green、teal、blue、purple 或 pink）可为它的会话标色。每台主机写一行 |
-| `listen`       |         | 允许其他机器上的 Kero 连接本机：`tailnet://:7373` 监听本机的 Tailscale 地址，`tailnet-serve://` 使用 Tailscale Serve。每个地址写一行 |
-| `listen-allow` |         | 除本机所有者外还允许谁连接：某个 tailnet 登录账号、`tag:name`，或用 `*` 允许 tailnet 上的所有人。每项写一行 |
-| `remote-updates` | `false` | 允许你其他机器上的 Kero 把这里的 Kero 应用更新到它的版本，应用会随之重新启动 |
-
 ## Git
 
 | 配置项        | 默认值  | 说明                                                                                              |
@@ -133,34 +110,6 @@ kero config check             # 报告未知的配置项、无效的值和agents
 | `wrap-lines`  | `false` | diff 和从文件标签页打开的文件中的长行自动换行，而不是横向滚动                                       |
 | `worktree-base` | `default` | [会话专属工作树](./changes.md#sessions-in-their-own-worktree)的起点：`default` 为仓库的默认分支，`current` 为你所在会话的分支 |
 | `worktree-dir` |        | 会话专属工作树的存放位置，各自放在仓库名之下；留空则放在仓库内的 `.kero/worktrees` |
-
-<a id="browser"></a>
-
-## 浏览器
-
-| 配置项                | 默认值                     | 说明                                                                                |
-| --------------------- | -------------------------- | ----------------------------------------------------------------------------------- |
-| `browser-block-ads`   | `true`                     | 在浏览器窗格中[拦截广告和跟踪器](./panes.md#blocking-ads)                            |
-| `browser-filter-list` | `easylist`、`easyprivacy`  | 用于拦截的过滤列表。每个列表写一行；留空则不使用任何列表                            |
-
-`browser-filter-list` 可以填 Kero 内置列表的名称，也可以填任意 Adblock Plus 语法列表的 `https://` URL：
-
-| 名称               | 列表                                                                |
-| ------------------ | ------------------------------------------------------------------- |
-| `easylist`         | EasyList：广告                                                      |
-| `easyprivacy`      | EasyPrivacy：跟踪器和统计分析                                       |
-| `peter-lowe`       | Peter Lowe 列表：广告和跟踪服务器                                   |
-| `easylist-china`   | EasyList China：中文网站上的广告                                    |
-| `fanboy-cookie`    | EasyList Cookie List：Cookie 提示和同意横幅                         |
-| `fanboy-social`    | Fanboy's Social Blocking List：社交媒体按钮和嵌入内容               |
-| `fanboy-annoyance` | Fanboy's Annoyance List：弹窗和提示，并包含上面两个列表             |
-
-```ini
-browser-filter-list = easylist
-browser-filter-list = easyprivacy
-browser-filter-list = fanboy-cookie
-browser-filter-list = https://example.com/my-filters.txt
-```
 
 <a id="keyboard"></a>
 
@@ -174,4 +123,4 @@ keybind = cmd+k=palette.open
 keybind = cmd+b=unbind
 ```
 
-运行 `kero actions` 查看所有操作 id，默认快捷键见[键盘快捷键](./shortcuts.md)。
+所有操作 id 及其默认快捷键见[键盘快捷键](./shortcuts.md)。

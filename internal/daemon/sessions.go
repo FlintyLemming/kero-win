@@ -178,21 +178,16 @@ func (d *Daemon) cleanDir(dir string) (string, error) {
 	return dir, nil
 }
 
-// startPane makes a pane and starts its shell; a browser's has none.
+// startPane makes a pane and starts its shell.
 func (d *Daemon) startPane(sid string, p proto.CreateParams, dir string) (*pane, error) {
 	now := time.Now().UnixMilli()
 	info := proto.Pane{
 		ID: newID(), Dir: dir, Command: p.Command, Status: proto.Idle, Since: now, Created: now,
-		Cols: p.Cols, Rows: p.Rows,
-	}
-	if p.URL != "" {
-		info.URL, info.Command = proto.BrowserURL(p.URL), nil
-	} else {
-		info.Shell = resolveShell(p.Shell).name
+		Cols: p.Cols, Rows: p.Rows, Shell: resolveShell(p.Shell).name,
 	}
 	pn, err := newPane(d, sid, info)
-	if err != nil || pn.info.Browser() {
-		return pn, err
+	if err != nil {
+		return nil, err
 	}
 	pn.shell = p.Shell
 	if err := pn.start(p.Command, p.Env); err != nil {
@@ -224,18 +219,16 @@ func (d *Daemon) create(p proto.CreateParams) (proto.Session, error) {
 	d.mu.Unlock()
 	// Given no command, the pane takes the project's default one, now and
 	// as a restore starts it again, even one set later (restorePane).
-	takesCmd := !p.NoDefaults && p.URL == "" && len(p.Command) == 0
+	takesCmd := !p.NoDefaults && len(p.Command) == 0
 	if !p.NoDefaults {
 		if dir == "" {
 			dir = projectDir
 		}
-		if p.URL == "" {
-			if takesCmd && projectCmd != "" {
-				p.Command = []string{projectCmd}
-			}
-			if p.Shell == "" && projectShell != "" {
-				p.Shell = projectShell
-			}
+		if takesCmd && projectCmd != "" {
+			p.Command = []string{projectCmd}
+		}
+		if p.Shell == "" && projectShell != "" {
+			p.Shell = projectShell
 		}
 	}
 	var wt *proto.Worktree
@@ -294,7 +287,7 @@ func (d *Daemon) split(p proto.CreateParams) (proto.Session, error) {
 			p.Cols = max(p.Cols/2, 10)
 		}
 	}
-	if p.Shell == "" && p.URL == "" && s.project != "" {
+	if p.Shell == "" && s.project != "" {
 		for _, pr := range d.projects {
 			if pr.ID == s.project && pr.Shell != "" {
 				p.Shell = pr.Shell

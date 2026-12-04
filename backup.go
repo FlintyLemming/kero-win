@@ -50,23 +50,25 @@ type viewBackup struct {
 // line endings too, and the hash of the file it was made on.
 type unsavedText struct {
 	Kind string `json:"kind"`
-	Host string `json:"host,omitempty"` // "" for this machine
+	// Host was another machine's, whose files an earlier Kero edited:
+	// those edits are let go, as no host is there to save them to.
+	Host string `json:"host,omitempty"`
 	Pane string `json:"pane,omitempty"`
 	Path string `json:"path"`
 	Hash string `json:"hash"`
 	Text string `json:"text"`
 }
 
-func (u unsavedText) key() string { return unsavedKey(u.Kind, u.Host, u.Path) }
+func (u unsavedText) key() string { return unsavedKey(u.Kind, u.Path) }
 
-func unsavedKey(kind, host, path string) string { return kind + "\x00" + host + "\x00" + path }
+func unsavedKey(kind, path string) string { return kind + "\x00" + path }
 
 func backupPath() string { return filepath.Join(proto.Dir(), "unsaved.json") }
 
 // backupState is what the app keeps of its backups.
 type backupState struct {
-	// unsaved are the edits backed up that no text shows yet, by kind,
-	// host and path (unsavedKey).
+	// unsaved are the edits backed up that no text shows yet, by kind and
+	// path (unsavedKey).
 	unsaved map[string]unsavedText
 	// sig is what the backup is of, as last seen, changed when it
 	// changed; written what the file has.
@@ -87,7 +89,9 @@ func (a *App) loadBackup() {
 	}
 	a.side.backup.unsaved = map[string]unsavedText{}
 	for _, u := range vb.Unsaved {
-		a.side.backup.unsaved[u.key()] = u
+		if u.Host == "" {
+			a.side.backup.unsaved[u.key()] = u
+		}
 	}
 	for sid, v := range vb.Views {
 		if v.Kind != sideChanges && v.Kind != sideFiles {
@@ -109,8 +113,8 @@ func (a *App) loadBackup() {
 
 // restoreEdit puts back in b, a text just loaded, the edit backed up of
 // its file, if any, with the hash of the file it was made on.
-func (a *App) restoreEdit(kind string, h *host, path string, b *editor.Buffer, hash *string) {
-	key := unsavedKey(kind, h.name, path)
+func (a *App) restoreEdit(kind, path string, b *editor.Buffer, hash *string) {
+	key := unsavedKey(kind, path)
 	u, ok := a.side.backup.unsaved[key]
 	if !ok {
 		return
@@ -134,7 +138,7 @@ func (a *App) backupNow() viewerBackup {
 		vb.Views[sid] = b
 	}
 	for _, t := range a.allTargets() {
-		vb.Unsaved = append(vb.Unsaved, unsavedText{Kind: t.kind, Host: a.hostOf(t.pane).name, Pane: t.pane, Path: t.path, Hash: *t.hash, Text: bufferText(t.buf)})
+		vb.Unsaved = append(vb.Unsaved, unsavedText{Kind: t.kind, Pane: t.pane, Path: t.path, Hash: *t.hash, Text: bufferText(t.buf)})
 	}
 	for _, u := range a.side.backup.unsaved {
 		vb.Unsaved = append(vb.Unsaved, u)

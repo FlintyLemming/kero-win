@@ -209,7 +209,7 @@ func TestNewWorkspaceFolderValidationAndCreation(t *testing.T) {
 	defer stop()
 
 	tt := ui.NewTester(a.view, 1100, 640)
-	a.startNewWorkspace(nil)
+	a.startNewWorkspace()
 	a.wsAsk.dir = filepath.Join(t.TempDir(), "does-not-exist")
 	tt.Frame()
 
@@ -257,93 +257,9 @@ func TestSidebarDropRejectedWhileNewWorkspaceOpen(t *testing.T) {
 	defer stop()
 
 	tt := ui.NewTester(a.view, 1100, 640)
-	a.startNewWorkspace(nil)
+	a.startNewWorkspace()
 	tt.Frame()
 	if tt.DropFiles(80, 120, t.TempDir()) {
 		t.Fatal("sidebar accepted folder drop while New Workspace dialog was open")
-	}
-}
-
-func TestPaletteSkipsEmptyRemoteTrailingSeparator(t *testing.T) {
-	a := testApp(t)
-	remote := &host{name: "devbox"}
-	a.hosts = append(a.hosts, remote)
-	if a.owner == nil {
-		a.owner = map[string]*host{}
-	}
-	a.owner["p-remote"] = remote
-	a.st.Projects = append(a.st.Projects, proto.Project{ID: "p-remote", Name: "RemoteScratch", Dir: ""})
-
-	items := a.paletteItems()
-	for _, it := range items {
-		if it.title == locales.NewSessionIn("RemoteScratch") {
-			if it.detail != "devbox" {
-				t.Fatalf("palette detail = %q, want %q", it.detail, "devbox")
-			}
-			return
-		}
-	}
-	t.Fatal("missing palette item for RemoteScratch")
-}
-
-func TestNewWorkspaceRemotePickerReturnsFolder(t *testing.T) {
-	a := testApp(t)
-	remote := &host{name: "devbox", conn: connReady}
-	cl, stop := projectClient(t, func(method string, raw json.RawMessage) (any, error) {
-		if method == "fs.list" {
-			return proto.FSList{
-				Dir: "/srv",
-				Entries: []proto.FSEntry{
-					{Name: "app", Dir: true},
-				},
-			}, nil
-		}
-		return nil, nil
-	})
-	remote.cl = cl
-	a.hosts = append(a.hosts, remote)
-	defer stop()
-
-	tt := ui.NewTester(a.view, 1100, 640)
-	a.startNewWorkspace(remote)
-	a.wsAsk.command = "make dev"
-	tt.Frame()
-
-	// Click Choose... -> opens remote folder picker while preserving wsAsk.
-	if err := tt.Click(locales.SetChooseFolder()); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if !a.picker.open || a.picker.host != remote {
-		t.Fatalf("picker did not open on remote host: %+v", a.picker)
-	}
-
-	// Simulate listing loaded on UI thread and click Open.
-	a.picker.list = &proto.FSList{
-		Dir: "/srv",
-		Entries: []proto.FSEntry{
-			{Name: "app", Dir: true},
-		},
-	}
-	tt.Frame()
-	if err := tt.Click(locales.CommonOpen()); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-
-	if a.picker.open {
-		t.Fatal("picker stayed open after selecting folder")
-	}
-	if a.wsAsk == nil || !a.wsAsk.open {
-		t.Fatal("New Workspace dialog did not return after folder pick")
-	}
-	if a.wsAsk.dir != "/srv/app" {
-		t.Fatalf("picked dir = %q, want /srv/app", a.wsAsk.dir)
-	}
-	if a.wsAsk.name != "app" {
-		t.Fatalf("auto-filled name = %q, want app", a.wsAsk.name)
-	}
-	if a.wsAsk.command != "make dev" {
-		t.Fatalf("command lost across folder pick: %q", a.wsAsk.command)
 	}
 }

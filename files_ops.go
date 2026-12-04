@@ -20,17 +20,15 @@ import (
 // the tree, where the entry will be, which Return makes, as does leaving
 // it, and Escape leaves; a name with slashes makes the folders in it.
 // Rename puts the field in the entry's place. Delete asks first, and moves
-// a file of this machine to the trash, but deletes a remote host's for
-// good, as kerod has no trash there to move it to.
+// the entry to the trash.
 
 // nameEdit is the name the user types in the tree: of a file or a folder
 // to make in dir, or for an entry to rename.
 type nameEdit struct {
 	op      string // editNewFile, editNewFolder or editRename
 	session string
-	pane    string // a pane of the host
-	host    string // its name
-	dir     string // the folder it is in, on the host
+	pane    string // the pane whose Files it is in
+	dir     string // the folder it is in
 	rel     string // that folder's, in the root
 	path    string // the entry renamed, and its rel
 	oldRel  string
@@ -48,18 +46,17 @@ const (
 // startCreate puts the field for a new file's name, or a new folder's, at
 // the top of a folder, which it unfolds.
 func (a *App) startCreate(s *proto.Session, pane, dir, rel string, folder bool) {
-	h := a.hostOf(pane)
 	op := editNewFile
 	if folder {
 		op = editNewFolder
 	}
-	a.side.files.edit = &nameEdit{op: op, session: s.ID, pane: pane, host: h.name, dir: dir, rel: rel}
-	a.side.files.open[filesKey(h, dir)] = true
+	a.side.files.edit = &nameEdit{op: op, session: s.ID, pane: pane, dir: dir, rel: rel}
+	a.side.files.open[dir] = true
 }
 
 // startRenameEntry puts the field for an entry's new name in its place.
 func (a *App) startRenameEntry(s *proto.Session, pane string, it fileItem) {
-	a.side.files.edit = &nameEdit{op: editRename, session: s.ID, pane: pane, host: a.hostOf(pane).name, dir: it.parent, rel: it.parentRel,
+	a.side.files.edit = &nameEdit{op: editRename, session: s.ID, pane: pane, dir: it.parent, rel: it.parentRel,
 		path: it.path, oldRel: it.rel, dirEnt: it.Dir, name: it.Name}
 }
 
@@ -112,14 +109,13 @@ func (a *App) commitName() {
 		a.toast(locales.FilesBadName(name))
 		return
 	}
-	h := a.hostOf(e.pane)
-	cl := h.cl
+	cl := a.local().cl
 	if cl == nil {
 		return
 	}
 	to := e.dir
 	for _, p := range parts {
-		to = h.joinPath(to, p)
+		to = joinPath(to, p)
 	}
 	rel := path.Join(append([]string{e.rel}, parts...)...)
 	go func() {
@@ -141,9 +137,9 @@ func (a *App) commitName() {
 			fs.gen++ // the folders list anew
 			switch e.op {
 			case editRename:
-				a.renamed(h, e.path, to, e.oldRel, rel)
+				a.renamed(e.path, to, e.oldRel, rel)
 			case editNewFolder:
-				fs.open[filesKey(h, to)] = true
+				fs.open[to] = true
 			default:
 				// A new file opens, as the user is to write it.
 				if s := a.session(e.session); s != nil {
@@ -170,9 +166,9 @@ func (a *App) fileTargets(v *sideView) []editTarget {
 	return nil
 }
 
-// renamed follows an entry of a host renamed, from to to: the files the
-// viewers show in it, edits and all, and its folders unfolded.
-func (a *App) renamed(h *host, from, to, fromRel, toRel string) {
+// renamed follows an entry renamed, from to to: the files the viewers
+// show in it, edits and all, and its folders unfolded.
+func (a *App) renamed(from, to, fromRel, toRel string) {
 	moved := func(p string) (string, bool) {
 		switch {
 		case p == from:
@@ -184,7 +180,7 @@ func (a *App) renamed(h *host, from, to, fromRel, toRel string) {
 	}
 	for _, v := range a.side.views {
 		fv := v.file
-		if fv == nil || a.hostOf(fv.pane) != h {
+		if fv == nil {
 			continue
 		}
 		if p, ok := moved(fv.path); ok {
@@ -193,19 +189,16 @@ func (a *App) renamed(h *host, from, to, fromRel, toRel string) {
 		}
 	}
 	fs := &a.side.files
-	prefix := filesKey(h, "")
 	for k := range fs.open {
-		if p, ok := moved(strings.TrimPrefix(k, prefix)); ok && strings.HasPrefix(k, prefix) {
+		if p, ok := moved(k); ok {
 			delete(fs.open, k)
-			fs.open[filesKey(h, p)] = true
+			fs.open[p] = true
 		}
 	}
 }
 
-// askDelete asks to delete a file or folder: to the trash for one of this
-// machine, for good for a remote host's.
-func (a *App) askDelete(pane string, it fileItem) {
-	h := a.hostOf(pane)
+// askDelete asks to move a file or folder to the trash.
+func (a *App) askDelete(it fileItem) {
 	title := locales.FilesDeleteFileTitle(it.Name)
 	if it.Dir {
 		title = locales.FilesDeleteFolderTitle(it.Name)
@@ -214,32 +207,20 @@ func (a *App) askDelete(pane string, it fileItem) {
 	if runtime.GOOS == "windows" {
 		detail, action = locales.FilesDeleteRecycleDetail(), locales.FilesMoveToRecycleBin()
 	}
-	if h.remote() {
-		detail, action = locales.FilesDeleteForGoodDetail(), locales.FilesDelete()
-	}
 	a.confirm = &confirmation{
 		open:    true,
 		title:   title,
 		detail:  detail,
 		action:  action,
 		destroy: true,
-		run:     func() { a.deleteEntry(h, it) },
+		run:     func() { a.deleteEntry(it) },
 	}
 }
 
-// deleteEntry deletes a file or folder, as askDelete says.
-func (a *App) deleteEntry(h *host, it fileItem) {
-	cl := h.cl
-	if cl == nil && h.remote() {
-		return
-	}
+// deleteEntry moves a file or folder to the trash, as askDelete says.
+func (a *App) deleteEntry(it fileItem) {
 	go func() {
-		var err error
-		if h.remote() {
-			err = cl.Call("fs.delete", proto.FSDeleteParams{Path: it.path}, nil)
-		} else {
-			err = mygo.Shell.TrashItem(it.path)
-		}
+		err := mygo.Shell.TrashItem(it.path)
 		a.update(func() {
 			if err != nil {
 				a.toast(locales.FilesDeleteFailed(it.Name, err.Error()))
@@ -248,7 +229,7 @@ func (a *App) deleteEntry(h *host, it fileItem) {
 			a.side.files.gen++
 			// A file a viewer shows is gone: read anew, it says so.
 			for _, v := range a.side.views {
-				if fv := v.file; fv != nil && a.hostOf(fv.pane) == h && (fv.path == it.path || withinDir(fv.path, it.path)) {
+				if fv := v.file; fv != nil && (fv.path == it.path || withinDir(fv.path, it.path)) {
 					fv.fetched = time.Time{}
 				}
 			}
@@ -257,15 +238,13 @@ func (a *App) deleteEntry(h *host, it fileItem) {
 }
 
 // entryMenu is a row's menu: opening it in the app the system opens it
-// with, for one of this machine, a new file or folder in its folder, the
-// folder's own for a folder, and the row's rename and delete.
+// with, a new file or folder in its folder, the folder's own for a
+// folder, and the row's rename and delete.
 func (a *App) entryMenu(m *ui.Menu, s *proto.Session, pane string, it fileItem) {
-	if !a.hostOf(pane).remote() {
-		if m.Item(locales.FilesOpenDefault()).Chosen() {
-			openPath(it.path)
-		}
-		m.Separator()
+	if m.Item(locales.FilesOpenDefault()).Chosen() {
+		openPath(it.path)
 	}
+	m.Separator()
 	dir, rel := it.parent, it.parentRel
 	if it.Dir {
 		dir, rel = it.path, it.rel
@@ -281,6 +260,6 @@ func (a *App) entryMenu(m *ui.Menu, s *proto.Session, pane string, it fileItem) 
 		a.startRenameEntry(s, pane, it)
 	}
 	if m.Item(locales.FilesDeleteItem()).Chosen() {
-		a.askDelete(pane, it)
+		a.askDelete(it)
 	}
 }

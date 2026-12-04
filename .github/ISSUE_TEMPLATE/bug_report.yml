@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Kero, kerod or the kero CLI doesn't work as it should
+description: Something in Kero doesn't work as it should
 labels: [bug]
 body:
   - type: markdown
@@ -58,8 +58,6 @@ body:
         - Sessions and panes
         - Sidebar and status
         - Notifications
-        - kero CLI
-        - kerod (background service)
         - Settings and configuration
         - Install or update
         - Other
@@ -68,7 +66,7 @@ body:
     attributes:
       label: Logs and screenshots
       description: |
-        The kerod log is in **Settings › Advanced › Background service › Log**. Paste the lines around the problem, and attach screenshots or a recording if it's visual. `kero daemon status` and `kero config check` output help too.
+        Kero's log is in **Settings › Advanced › Data › Log**. Paste the lines around the problem, and attach screenshots or a recording if it's visual.
       render: text
   - type: textarea
     id: config

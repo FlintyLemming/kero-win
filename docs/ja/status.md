@@ -55,7 +55,7 @@ any = [{ contains = ["hopping…"] }, { regex = ['[⠋⠙⠹⠸⠼⠴⠦⠧⠇�
 
 `id` が Kero のエージェント（`claude` や `codex` など）と同じエージェントは、そのルールを置き換え、`executables` は Kero がそれと見なすプログラム名を追加します。
 
-kerod は起動時にファイルを読むので、変更後は `kero daemon restart`（セッションを再起動します）を実行してください。`kero config check` はエージェントの問題を報告し、kerod は問題のあるエージェントだけを除いて残りを使います。
+Kero は開くときにファイルを読むので、変更後は Kero を終了してもう一度開いてください（セッションを再起動します）。問題のあるエージェントだけを除いて残りを使います。
 
 ## 通知
 
@@ -73,54 +73,7 @@ Dock アイコンには対応が必要なセッションの数が表示され（
 
 ## プログラムから状態を報告する
 
-プログラムやエージェントは、`kero report` で自分が何をしているかを Kero に伝えられます:
-
-```sh
-kero report working "Migrating the database" --progress 40
-kero report blocked "Approve the production deploy?" --kind permission
-kero report done "Deployed to staging"
-kero report clear
-```
-
-状態は次のとおりです:
-
-| 状態      | 意味                                                       |
-| --------- | ---------------------------------------------------------- |
-| `idle`    | 休止中。次の指示を待っている                               |
-| `working` | 作業中。`--progress` でパーセンテージを示す                |
-| `blocked` | あなたなしでは先に進めない。`--kind` で何が必要かを示す    |
-| `done`    | 完了し、まだあなたが確認していない                         |
-| `error`   | 失敗して停止した                                           |
-| `clear`   | 状態ではない: プログラムが報告したものを取り除く           |
-
-Kero はメッセージを、サイドバーのセッション名の下と、ペインのヘッダーに表示します。`sidebar-rows = compact` のときは、サイドバーでは行のツールチップに表示します。`blocked` の報告でセッションは*待機中*になり、`done` や `blocked` は、あなたが離れているときに通知します。`--kind` は `permission`（何かを承認する）、`question`（回答を入力する）、`auth`（ログインやトークン）のいずれかです。
-
-`working` と `blocked` はプログラムが動いている間だけ続き、終了すると消えます。`done` と `error` はペインに入力するまで残るので、離れている間に終わったプログラムの結果を後で確認できます。中断されたプログラムは `idle` を報告してください。
-
-状態を変えずに、ペインを対応が必要なものとして示すには:
-
-```sh
-kero notify "Need your API key to continue"
-```
-
-### 1 つのペインで複数のタスク
-
-複数のことを同時に行うプログラムは、それぞれを `--id` で報告し、`--title` で名前を付けられます:
-
-```sh
-kero report working "Deploying v2.4.1" --app deploy
-kero report working "Pushing image" --id us-east --title "US East" --progress 40
-kero report blocked "Approve deploy to production?" --id eu-west --title "EU West" --kind permission
-kero report clear --id us-east
-```
-
-各報告はその ID の下にあったものを置き換えるので、`--app` と `--title` は毎回繰り返してください。ID には子を持たせられ（`build/test` は `build` の子）、ID を指定した `clear` はそれと子を取り除きます。ペインには最も対応が必要な報告が表示されます: `blocked`、`working`、`error`、`done` の順です。
-
-`--app` は `cargo` や `terraform` のようなプログラムの安定した名前で、その下の ID が引き継ぎます。
-
-### エスケープシーケンス
-
-`kero report` は OSC 7501 エスケープシーケンス、つまり [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status) を書き出します。どのプログラムも自分で書き出せます。これは Kero 独自のものではありません: 採用したプログラムは、これを読むすべてのターミナルに報告できます。
+プログラムやエージェントは、OSC 7501 エスケープシーケンス、つまり [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status) で、自分が何をしているかを Kero に伝えられます。これは Kero 独自のものではありません: 採用したプログラムは、これを読むすべてのターミナルに報告できます。
 
 ```txt
 ESC ] 7501 ; state=<state> [:id=<id>] [:kind=<kind>] [:progress=<n>] [:app=<app>] [:title=<base64>] [:msg=<base64>] ESC \
@@ -135,6 +88,27 @@ status() {
 status working "Syncing photos"
 rsync -a ~/Photos backup:/photos && status done "Photos synced" || status error "rsync failed"
 ```
+
+状態は次のとおりです:
+
+| 状態      | 意味                                                       |
+| --------- | ---------------------------------------------------------- |
+| `idle`    | 休止中。次の指示を待っている                               |
+| `working` | 作業中。`progress` でパーセンテージを示す                  |
+| `blocked` | あなたなしでは先に進めない。`kind` で何が必要かを示す      |
+| `done`    | 完了し、まだあなたが確認していない                         |
+| `error`   | 失敗して停止した                                           |
+| `clear`   | 状態ではない: プログラムが報告したものを取り除く           |
+
+Kero はメッセージを、サイドバーのセッション名の下と、ペインのヘッダーに表示します。`sidebar-rows = compact` のときは、サイドバーでは行のツールチップに表示します。`blocked` の報告でセッションは*待機中*になり、`done` や `blocked` は、あなたが離れているときに通知します。`kind` は `permission`（何かを承認する）、`question`（回答を入力する）、`auth`（ログインやトークン）のいずれかです。
+
+`working` と `blocked` はプログラムが動いている間だけ続き、終了すると消えます。`done` と `error` はペインに入力するまで残るので、離れている間に終わったプログラムの結果を後で確認できます。中断されたプログラムは `idle` を報告してください。
+
+### 1 つのペインで複数のタスク
+
+複数のことを同時に行うプログラムは、それぞれを `id` で報告し、`title` で名前を付けられます。各報告はその ID の下にあったものを置き換えるので、`app` と `title` は毎回繰り返してください。ID には子を持たせられ（`build/test` は `build` の子）、ID を指定した `clear` はそれと子を取り除きます。ペインには最も対応が必要な報告が表示されます: `blocked`、`working`、`error`、`done` の順です。
+
+`app` は `cargo` や `terraform` のようなプログラムの安定した名前で、その下の ID が引き継ぎます。
 
 プログラムは `ESC ] 7501 ; ? ESC \` を書き出すことで、ターミナルがこのプロトコルを読むかどうかを確認できます。Kero は同じシーケンスで応答します。
 

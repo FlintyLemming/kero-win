@@ -103,7 +103,7 @@ func (a *App) trayMenu() *mygo.Menu {
 		}},
 		check,
 		mygo.Separator(),
-		{Label: locales.MenuQuitApp(mygo.App.Name()), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
+		{Label: locales.MenuQuitApp(mygo.App.Name()), Click: func(*mygo.MenuItem, *mygo.Window) { a.update(a.quit) }},
 	})
 }
 
@@ -125,14 +125,11 @@ func (a *App) showWindow() {
 }
 
 // windowClosed lets go of what the main window showed: its panes'
-// terminals and pages, which a window made anew attaches again.
+// terminals, which a window made anew attaches again.
 func (a *App) windowClosed() {
 	a.winOpen, a.focused = false, false
 	for id := range a.terms {
 		a.dropTerm(id)
-	}
-	for id := range a.webs {
-		a.dropWeb(id)
 	}
 	a.reportView()
 }
@@ -142,6 +139,6 @@ func (a *App) windowClosed() {
 // without a tray has no icon.
 func (a *App) lastWindowClosed() {
 	if a.tray == nil {
-		mygo.App.Quit()
+		a.update(a.quit)
 	}
 }

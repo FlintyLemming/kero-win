@@ -23,8 +23,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/actions"
-	"kero/internal/adblock"
-	"kero/internal/client"
 	"kero/internal/proto"
 	"kero/internal/settings"
 	"kero/internal/shell"
@@ -34,23 +32,19 @@ import (
 
 // settingsPage is a page of the Settings window.
 type settingsPage struct {
-	id           string
-	title        func() string
-	icon         *ui.SVG
-	experimental bool // tagged so beside its title
+	id    string
+	title func() string
+	icon  *ui.SVG
 }
 
 var settingsPages = []settingsPage{
-	{"general", locales.PageGeneral, glyph("f7-gear-alt"), false},
-	{"appearance", locales.PageAppearance, glyph("f7-paintbrush"), false},
-	{"terminal", locales.PageTerminal, terminalIcon, false},
-	{"shell", locales.PageShell, glyph("f7-chevron-left-slash-chevron-right"), false},
-	{"browser", locales.PageBrowser, globeIcon, false},
-	{"notifications", locales.PageNotifications, glyph("f7-bell"), false},
-	{"keyboard", locales.PageKeyboard, glyph("f7-keyboard"), false},
-	{"cli", locales.PageCli, returnIcon, false},
-	{"hosts", locales.PageHosts, hostIcon, true},
-	{"advanced", locales.PageAdvanced, glyph("f7-slider-horizontal-3"), false},
+	{"general", locales.PageGeneral, glyph("f7-gear-alt")},
+	{"appearance", locales.PageAppearance, glyph("f7-paintbrush")},
+	{"terminal", locales.PageTerminal, terminalIcon},
+	{"shell", locales.PageShell, glyph("f7-chevron-left-slash-chevron-right")},
+	{"notifications", locales.PageNotifications, glyph("f7-bell")},
+	{"keyboard", locales.PageKeyboard, glyph("f7-keyboard")},
+	{"advanced", locales.PageAdvanced, glyph("f7-slider-horizontal-3")},
 }
 
 // settingsState is what the Settings window keeps besides the settings.
@@ -77,16 +71,11 @@ type settingsState struct {
 	shellEditing    bool
 	loginOpen       bool // open at login, as the system says
 	updates         updatePrefs
-	cliPath         string
-	service         string // kerod, as last asked
 	notice          string // a line under the keyboard page, as of a conflict
 	toast           string
 	menus           map[string]*searchMenu     // the search menus', by key
 	problems        []string                   // what the configuration file got wrong
 	scrolls         map[string]*ui.ScrollState // each page's, for its scroll edge
-	host            hostDraft                  // the Hosts page's form
-	hostEdit        hostDraft                  // a host's, as the user edits it
-	tailnet         tailnetLook                // this machine on the tailnet, for the Hosts page
 	confirm         *confirmation              // a question, asked in this window
 	// preview is the Terminal page's sample terminal, made once
 	// previewLoad, which waits for terminal.Load off the main thread,
@@ -121,8 +110,6 @@ func (a *App) openSettings(page string) {
 		}
 	})
 	a.ss.draft = map[string]string{}
-	a.refreshCLI()
-	a.refreshService()
 	a.setWin = mygo.NewWindow(framed(mygo.WindowOptions{
 		Title: locales.SettingsTitle(), Width: 820, Height: 620, MinWidth: 700, MinHeight: 480,
 		StateKey: "settings",
@@ -158,37 +145,6 @@ func (a *App) refreshUpdates() {
 		download:    updater.AutomaticDownloads(),
 		lastChecked: updater.LastCheck(),
 	}
-}
-
-func (a *App) refreshCLI() {
-	a.ss.cliPath = cliInstalled()
-}
-
-// refreshService asks kerod how it is, off the main thread.
-func (a *App) refreshService() {
-	go func() {
-		line := locales.SvcNotRunning()
-		if c, err := client.Connect(true); err == nil {
-			var st proto.State
-			c.Call("state", nil, &st)
-			panes := 0
-			for _, s := range st.Sessions {
-				panes += len(s.Panes)
-			}
-			up := time.Since(time.UnixMilli(c.Welcome.Started)).Round(time.Minute)
-			line = locales.SvcRunning(strconv.Itoa(c.Welcome.PID), durationWords(up), len(st.Sessions), panes)
-			if kerodStale(c.Welcome.App, c.Welcome.Build) {
-				line += locales.SvcStale()
-			}
-			c.Close()
-		}
-		a.update(func() {
-			a.ss.service = line
-			if a.setWin != nil {
-				a.setWin.Invalidate()
-			}
-		})
-	}()
 }
 
 func durationWords(d time.Duration) string {
@@ -284,16 +240,10 @@ func (a *App) settingsView(c *ui.Context) {
 								a.terminalPage(c, pal)
 							case "shell":
 								a.shellPage(c, pal)
-							case "browser":
-								a.browserPage(c, pal)
 							case "notifications":
 								a.notificationsPage(c, pal)
 							case "keyboard":
 								a.keyboardPage(c, pal)
-							case "cli":
-								a.cliPage(c, pal)
-							case "hosts":
-								a.hostsPage(c, pal)
 							case "advanced":
 								a.advancedPage(c, pal)
 							}
@@ -304,12 +254,6 @@ func (a *App) settingsView(c *ui.Context) {
 					edge.Opacity(edge.Animate("on", b2f(edgeOn), 160*time.Millisecond))
 					ui.Row(c).Absolute().Top(0).Left(0).Right(0).Height(headerH).AlignItems(ui.Center).Padding(0, 10, 0, 24).DragWindow().Children(func() {
 						ui.Text(c, page.title()).FontSize(15).FontWeight(650).TextColor(pal.text)
-						if page.experimental {
-							ui.Row(c.Key("experimental")).Height(18).Margin(0, 0, 0, 8).Padding(0, 6).Radius(5).AlignItems(ui.Center).Shrink(0).
-								Background(pal.attention.Alpha(0.14)).Children(func() {
-								ui.Text(c, locales.PageExperimental()).FontSize(11.5).FontWeight(600).TextColor(pal.attention).SingleLine()
-							})
-						}
 						ui.Spacer(c)
 						if showControls && resolveWindowTarget(a.setWin, a.testSetWin) != nil {
 							ui.Box(c.Key("controls-room")).Width(controlsW + 6).Shrink(0)
@@ -599,73 +543,6 @@ func (a *App) generalPage(c *ui.Context, pal *palette) {
 		})
 	})
 	a.updatesGroup(c, pal)
-}
-
-// browserPage is Settings › Browser: what browser panes block.
-func (a *App) browserPage(c *ui.Context, pal *palette) {
-	s := &a.set
-	lists := ""
-	if s.BlockAds {
-		lists = locales.SetAdListsNote()
-	}
-	settingsGroup(c, pal, locales.SetAdBlocking(), lists, func() {
-		settingRow(c, pal, locales.SetBlockAds(), locales.SetBlockAdsDetail(), func() {
-			toggle(c.Key("browser-block-ads"), &s.BlockAds, pal)
-		})
-		if s.BlockAds {
-			adListRows(c, pal, s)
-		}
-	})
-}
-
-// adListRows are the filter lists to block with: those Kero offers, and
-// those of other URLs the configuration names.
-func adListRows(c *ui.Context, pal *palette, s *settings.Settings) {
-	sources := slices.Clone(adblock.Catalog)
-	for _, id := range s.AdLists {
-		if src, ok := adblock.Find(id); ok && !slices.ContainsFunc(sources, func(c adblock.Source) bool { return c.ID == id }) {
-			sources = append(sources, src)
-		}
-	}
-	for _, src := range sources {
-		on := slices.Contains(s.AdLists, src.ID)
-		settingRow(c, pal, src.Name, adListDetail(src), func() {
-			toggle(c.Key("adlist-"+src.ID), &on, pal).OnChange(func() {
-				// In the order of the rows, whatever order the file had.
-				var lists []string
-				for _, other := range sources {
-					if other.ID == src.ID && on || other.ID != src.ID && slices.Contains(s.AdLists, other.ID) {
-						lists = append(lists, other.ID)
-					}
-				}
-				if lists == nil {
-					lists = []string{}
-				}
-				s.AdLists = lists
-			})
-		})
-	}
-}
-
-// adListDetail says what a filter list blocks, or where it is.
-func adListDetail(src adblock.Source) string {
-	switch src.ID {
-	case "easylist":
-		return locales.SetAdListEasylist()
-	case "easyprivacy":
-		return locales.SetAdListEasyprivacy()
-	case "peter-lowe":
-		return locales.SetAdListPeterLowe()
-	case "easylist-china":
-		return locales.SetAdListEasylistChina()
-	case "fanboy-cookie":
-		return locales.SetAdListFanboyCookie()
-	case "fanboy-social":
-		return locales.SetAdListFanboySocial()
-	case "fanboy-annoyance":
-		return locales.SetAdListFanboyAnnoyance()
-	}
-	return src.URL
 }
 
 func (a *App) updatesGroup(c *ui.Context, pal *palette) {
@@ -1122,11 +999,7 @@ func (a *App) fontFeaturesField(c *ui.Context, pal *palette) {
 func (a *App) shellPage(c *ui.Context, pal *palette) {
 	s := &a.set
 	login := shell.Login()
-	note := locales.SetShellGroupDetail()
-	if len(a.hosts) > 1 {
-		note += " " + locales.SetShellThisComputer()
-	}
-	settingsGroup(c, pal, locales.SetShellGroup(), note, func() {
+	settingsGroup(c, pal, locales.SetShellGroup(), locales.SetShellGroupDetail(), func() {
 		settingRow(c, pal, locales.SetShell(), locales.SetShellDetail(proto.ShortDir(login)), func() {
 			if !a.ss.shellEditing {
 				a.ss.shellDraft = s.Shell
@@ -1216,56 +1089,6 @@ func (a *App) notificationsPage(c *ui.Context, pal *palette) {
 	}
 }
 
-func (a *App) cliPage(c *ui.Context, pal *palette) {
-	s := &a.set
-	settingsGroup(c, pal, locales.SetRemoteControl(), "", func() {
-		settingRow(c, pal, locales.SetRemoteControlRow(), locales.SetRemoteControlDetail(), func() {
-			toggle(c.Key("remote"), &s.RemoteControl, pal)
-		})
-	})
-	codeBlock(c, pal, "kero do pane.split.down\nkero do session.attention\nkero actions        # what kero do runs")
-	settingsGroup(c, pal, locales.SetCli(), locales.SetCliDetail(), func() {
-		detail := locales.SetCliNotInstalled()
-		if a.ss.cliPath != "" {
-			detail = a.ss.cliPath
-		}
-		settingRow(c, pal, locales.SetCliRow(), detail, func() {
-			label := locales.CommonInstall()
-			if a.ss.cliPath != "" {
-				label = locales.CommonReinstall()
-			}
-			if button(c, "cli", label, "", a.ss.cliPath == "", pal) {
-				a.installCLI()
-				time.AfterFunc(1500*time.Millisecond, func() { a.update(a.refreshCLI) })
-			}
-		})
-	})
-	settingsGroup(c, pal, locales.SetProgramStatus(), locales.SetProgramStatusDetail(), nil)
-	codeBlock(c, pal, "kero report working \"Deploying\" --progress 40\nkero report blocked \"Approve the migration?\" --kind permission\nkero report done \"Deployed\"")
-}
-
-// docLink opens a page of Kero's documentation in the browser: the
-// accent's words and an arrow, under the group it tells more of.
-func docLink(c *ui.Context, pal *palette, key, label, url string) {
-	b := ui.ButtonBase(c.Key(key)).AlignSelf(ui.Start).Padding(2, 4).Gap(3).Radius(5).AlignItems(ui.Center).Label(label).Tooltip(url)
-	col := pal.accent
-	if b.Hovered() {
-		col = col.Mix(pal.text, 0.25)
-	}
-	b.TextColor(col).Children(func() {
-		ui.Text(c, label).FontSize(12.5).FontWeight(500)
-		ui.Icon(c, linkIcon).Size(11, 11)
-	})
-	if b.Clicked() {
-		mygo.Shell.OpenExternal(url)
-	}
-}
-
-func codeBlock(c *ui.Context, pal *palette, code string) {
-	ui.Text(c, code).Font("monospace").FontSize(12).LineHeight(1.55).TextColor(pal.text).
-		Padding(12, 16).Radius(10).Background(pal.chip).Selectable()
-}
-
 func (a *App) advancedPage(c *ui.Context, pal *palette) {
 	settingsGroup(c, pal, locales.SetConfiguration(), locales.SetConfigurationDetail(), func() {
 		settingRow(c, pal, locales.SetConfigFile(), proto.ShortDir(settings.Path()), func() {
@@ -1284,27 +1107,15 @@ func (a *App) advancedPage(c *ui.Context, pal *palette) {
 			})
 		}
 	})
-	settingsGroup(c, pal, locales.SetBackgroundService(), locales.SetBackgroundServiceDetail(), func() {
-		settingRow(c, pal, "kerod", a.ss.service, func() {
-			if button(c, "svc-restart", locales.CommonRestart(), "", false, pal) {
-				a.ss.confirm = &confirmation{
-					open: true, title: locales.ConfirmRestartServiceTitle(),
-					detail: locales.RestartServiceDetail(),
-					action: locales.CommonRestart(), destroy: true,
-					run: func() { a.restartDaemon(); time.AfterFunc(2*time.Second, func() { a.update(a.refreshService) }) },
-				}
-			}
-		})
-		settingRow(c, pal, locales.SetLog(), proto.ShortDir(filepath.Join(proto.Dir(), "kerod.log")), func() {
-			if button(c, "log", locales.CommonShow(), "", false, pal) {
-				revealPath(filepath.Join(proto.Dir(), "kerod.log"))
-			}
-		})
-	})
 	settingsGroup(c, pal, locales.SetData(), locales.SetDataDetail(), func() {
 		settingRow(c, pal, locales.SetFolder(), proto.ShortDir(proto.Dir()), func() {
 			if button(c, "reveal", locales.CommonShowIn(fileManager()), "", false, pal) {
 				openPath(proto.Dir())
+			}
+		})
+		settingRow(c, pal, locales.SetLog(), proto.ShortDir(filepath.Join(proto.Dir(), "kero.log")), func() {
+			if button(c, "log", locales.CommonShow(), "", false, pal) {
+				revealPath(filepath.Join(proto.Dir(), "kero.log"))
 			}
 		})
 		settingRow(c, pal, locales.SetReset(), locales.SetResetDetail(), func() {
