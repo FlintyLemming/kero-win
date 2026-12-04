@@ -9,8 +9,8 @@
 | 上游 Remote | `Upstream` (`https://github.com/egoist/kero.git`) |
 | 下游 Remote | `origin` (`git@github.com:FlintyLemming/kero-win.git`) |
 | 工作分支 | `main` |
-| 当前上游同步基线 | `09eb1d42dfe24c8ffc07600024e152e096532519`（基于上游 `v2.1.35` 后 1 个提交） |
-| 当前版本 / Tag | `2.1.35-patch.2026111521` / `v2.1.35-patch.2026111521` |
+| 当前上游同步基线 | `0ed22c528f4ac729e584a66a471f13862767eebc`（上游 `v2.1.36`，见 P016） |
+| 当前版本 / Tag | `2.1.36-patch.2026120421` / `v2.1.36-patch.2026120421` |
 
 ## 版本号与 Tag 规则
 
@@ -45,7 +45,8 @@
 | P012 | 已应用 | 2026-12-04 | `43815a0` | 功能精简 | 移除服务端 / 远程主机（`kero-server`、tailnet 监听、远程安装与更新）、内置浏览器与 `kero` CLI，改为纯本地终端（本机 `kerod` 随后由 P013 移除） |
 | P013 | 已应用 | 2026-12-04 | `43815a0` | 功能精简 | 移除 `kerod` 后台守护进程：会话引擎改在应用内运行，退出 Kero 即结束会话、下次启动时恢复；有程序运行时退出前确认；删除后台服务设置与重启入口 |
 | P014 | 已应用 | 2026-12-04 | `6149fe9` | 功能精简 | 移除会话状态系统（运行中 / 等待你 / 出错 / 完成未查看、标题 Spinner 与 OSC `7501` 判定、状态通知与 Dock 角标、`session.attention`、各处状态图标与对勾），只保留 Shell 退出标记；兼容旧配置并清理残留的 Agent 文档 |
-| P015 | 已应用 | 2026-12-04 | 待提交 | UI 与会话创建 | 顶部标签栏新建按钮改为 Windows Terminal 式拆分按钮 `+ \| ⌄`：下拉菜单列出带图标与 `Ctrl+Shift+1..9` 的 Shell（默认 Shell 加粗）及设置 / 命令面板 / 关于；右键 `+` 改为同一菜单；新增 `Ctrl+Shift+1..9` 按序新建 Shell 标签页 |
+| P015 | 已应用 | 2026-12-04 | `e0d3c0a` | UI 与会话创建 | 顶部标签栏新建按钮改为 Windows Terminal 式拆分按钮 `+ \| ⌄`：下拉菜单列出带图标与 `Ctrl+Shift+1..9` 的 Shell（默认 Shell 加粗）及设置 / 命令面板 / 关于；右键 `+` 改为同一菜单；新增 `Ctrl+Shift+1..9` 按序新建 Shell 标签页 |
+| P016 | 已应用 | 2026-12-04 | 待提交 | 上游同步 | 合并上游 `v2.1.36`（`09eb1d4..0ed22c5`），只取终端相关改动：MyGo 升级、`font-zoom`、Files 行菜单（上游“发送给智能体”改为“在窗格中插入路径”）、帧读写内存优化与 `KERO_HEAP_PROFILE`；不合入 CodeBuddy / PiG、Dock 角标模式与远程主机 glibc 检查；版本升至 `2.1.36-patch.2026120421` |
 
 ---
 
@@ -379,6 +380,28 @@
   - 合并 `palette.go` 的 `shortcuts()` 时保留 `shellKeys` 循环；若上游新增占用 `Ctrl+Shift+数字` 的快捷键，需在两者间取舍并同步 README 第 15 节。
   - 合并 `settings_view.go` 时保留 `revealOnce` 字段及 `searchSettings` 中无搜索词时的一次性滚动；若上游调整 `updatesGroup` 的版本行标签（`SetVersion`），同步 `showAbout`。
   - 若上游修改 `shellOptions` / `hostShellOptions` 或 `newSessionWithShell` 的参数结构，同步调整 `newTabShells` 与 `newShellSession`。
+
+### P016：同步上游 `v2.1.36`（仅终端相关）
+
+- **日期**：2026-12-04
+- **上游范围**：`09eb1d4..v2.1.36`（`0ed22c5`，共 12 个提交），以 `git merge v2.1.36` 合入，冲突按本台账各项原则解决。上游这 12 个提交因此都记为已合并（未合入的部分在合并时撤销），下次同步只会带来 `v2.1.36` 之后的提交。
+- **合入**：
+  1. `46c17f8`：MyGo 升级到 `v0.9.1-0.20261114072636-ec96dbe0c477`（`Ctrl` / `⌘` 点击折到下一行的链接时打开完整链接）。`go.mod` / `go.sum` 随之加入 MyGo 打包工具的间接依赖，仍不含 P012 已删除的 `BurntSushi/toml`、`coder/websocket`、`hashicorp/yamux`、`golang.org/x/term`；发布工作流使用的 `go tool mygo build -platform … -upload` 参数未变。
+  2. `0d533d9`：新增配置项 `font-zoom`（默认 `true`；为 `false` 时 `Ctrl` / `⌘` + 滚轮、放大 / 缩小 / 实际大小快捷键与菜单不再改变字号），含 `internal/settings` 的 `TestFontZoom` 与中、英、日配置文档。
+  3. `6f7029e`：Files 标签行的右键菜单新增 **在{文件管理器}中显示**、**复制路径**、**复制相对路径**，以及上游名为 “Send to the Agent / 发送给智能体” 的一项。本分支把该项改为中性的 `filesInsertPath`（“Insert Path in Pane / 在窗格中插入路径 / ペインにパスを挿入”），行为不变：与把该行拖到窗格上相同，输入按窗格 Shell 转义的路径、不按回车（`a.insertPath`）。`files_ops.go` 中上游按主机区分的分支折叠为本机逻辑（`fileDrag` 只有 `path`）；`files_test.go` 的 `TestFilesRowMenu` 改用本机的 `dirs` 键，期望路径改用 `joinPath`（Windows 下为 `\`）；`docs/*/changes.md` 同步改为中性措辞。
+  4. `0cecf49`、`5271d6d`、`54fd18f`：会话输出帧读入复用的缓冲（`proto.FrameReader`）、控制消息一次解析且 `proto.ReadLine` 不再复制放得进缓冲区的行、写出的帧使用 `proto.GetFrame` / `proto.PutFrame` 池化缓冲。本分支应用内连接 `internal/daemon/pipe.go` 的 `Write` 会把数据复制进自己的缓冲区，写完后 `PutFrame` 归还缓冲是安全的。`internal/client/read_test.go` 的 `stateLine` 去掉已删除的 `Working` / `Waiting` / `Message`（改为运行 `npm` 的空闲窗格与已退出窗格）。
+  5. `68455e7`：新增 `internal/heapdump`（环境变量 `KERO_HEAP_PROFILE`）。只在 `main.go` 中调用 `heapdump.Enable()` 与 `mygo.App.Run()` 返回后的 `heapdump.Dump()`：会话引擎在应用进程内运行，应用的堆分析已包含引擎，因此不合入上游 `daemon.Run` 中 `kerod` 自己的 dump 与 `kerod_build.go` 的 `//go:embed` 改动。Windows 没有 `SIGUSR1`，只在退出时写出。
+  6. `0ed22c5`：版本改为 `2.1.36-patch.2026120421`；`CHANGELOG.md` 不保留上游 `## 2.1.36` 原文，把适用于本分支的条目（连同 P011–P015 尚未写入的发版说明）并入 `## 2.1.36-patch.2026120421`。
+- **未合入**：
+  - `c9cc86a`（CodeBuddy Code）、`348fe0f`（PiG）：Coding Agent 识别、Hook、Skill 与对话恢复，相关代码已随 P001 删除；
+  - `ffffc81`（Dock 角标 `dock-badge` 计数模式）：Dock 角标已随 P014 删除，`dock-badge` 仍在 `retired` 列表中，旧配置里的新取值（`waiting-and-unread` 等）同样被忽略；连同 `awake.go` 中自动合并进来的 `dockBadgeName` / `dockBadgeIn` 与 `internal/settings` 中的 `DockBadge` 类型一并撤销；
+  - `669ad8c`（远程主机安装前检查 glibc，`scripts/install-server.sh`）：远程安装已随 P012 删除；
+  - 上述提交对 `docs/*/agents.md`、`docs/*/remote.md`、`docs/*/status.md`、`internal/cli/**`、`internal/detect/**`、`kerod_build.go`、`scripts/install-server.sh` 的修改保持删除状态，对 `docs/*/sessions.md`、`docs/*/configuration.md` 中 Agent / 远程 / `kerod` 段落的修改保留本分支原文。
+- **测试**：`go vet ./...` 与 `go test ./internal/...` 通过；根目录包中 `TestFilesRowMenu` 通过，另有 10 个用例（`TestFilesTab`、`TestViewerEdits`、`TestUnsavedOutlastQuit`、`TestFilesTabChanges`、`TestDragFileIntoPane`、`TestPasteImage*`）在 Windows 上失败，合并前的 `e0d3c0a` 上失败情况完全相同（测试按 Unix 路径与权限位编写；CI 只运行 `./internal/...`）。
+- **同步上游时的冲突处理原则**：
+  - `locales/*.json` 中的 `filesInsertPath` 是本分支改名后的键；上游若修改 `filesSendToAgent` 的文案，保持本分支的中性文案，不恢复“智能体”措辞，合并后重新运行 `go tool mygo generate`。
+  - 保留 `main.go` 中的 `heapdump.Enable()` / `heapdump.Dump()`；上游对 `daemon.Run` 中 heapdump 的改动不要合入（引擎在应用进程内）。
+  - 合并 `internal/proto/frame.go` 与 `internal/daemon/session.go` 时保留 `FrameReader`、`GetFrame` / `PutFrame` 及 `attachment` 中的归还；若修改 `pipe.go` 使 `Write` 不再复制数据，需同时去掉 `attachment.write` 中的 `PutFrame`。
 
 ---
 

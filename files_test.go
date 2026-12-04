@@ -990,3 +990,74 @@ func TestDragFileIntoPane(t *testing.T) {
 		t.Errorf("the drag opened %q", v.file.path)
 	}
 }
+
+// A row's menu types its path into the pane, as dragging the row there
+// does, and copies it, in full and as the tree shows it.
+func TestFilesRowMenu(t *testing.T) {
+	a, sink, _ := pasteApp(t)
+	s := &a.st.Sessions[0]
+	g := &proto.GitInfo{Root: "/tmp/demo", Branch: "main", Default: "main"}
+	s.Panes[0].Git = g
+	a.prefs.Side = sideFiles
+	a.side.files.dirs = map[string]*dirList{
+		"/tmp/demo": {entries: []proto.FSEntry{{Name: "my notes.md"}, {Name: "main.go"}}},
+	}
+	// The row's path, as the tree joins it on this system.
+	full := joinPath("/tmp/demo", "main.go")
+	tt := ui.NewTester(a.view, 1280, 720)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	if _, ok := tt.Find("main.go"); !ok {
+		t.Fatalf("no row; texts %q", tt.Texts())
+	}
+
+	// The menu holds the row's own items beside the ones the tree has.
+	if err := tt.RightClick("main.go"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	menu := tt.Menu()
+	for _, want := range []string{locales.FilesOpenDefault(), locales.FilesRevealIn(fileManager()),
+		locales.FilesCopyPath(), locales.FilesCopyRelPath(), locales.FilesInsertPath(),
+		locales.FilesNewFile(), locales.FilesRename(), locales.FilesDeleteItem()} {
+		if !slices.Contains(menu, want) {
+			t.Errorf("the menu has no %q: %q", want, menu)
+		}
+	}
+
+	// Inserting the path types it into the pane, as the drag does, without
+	// pressing Enter.
+	if err := tt.ChooseMenuItem(locales.FilesInsertPath()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if got := sink.written(t); got != full {
+		t.Errorf("pane a got %q, want %q", got, full)
+	}
+	if s.Focus != "a" {
+		t.Errorf("the keyboard is in %q", s.Focus)
+	}
+
+	// The tree's own path is what a diff would name; the full one is the
+	// folder's, with the row's name.
+	for _, copy := range []struct {
+		item, want string
+	}{
+		{locales.FilesCopyRelPath(), "main.go"},
+		{locales.FilesCopyPath(), full},
+	} {
+		if err := tt.RightClick("main.go"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if err := tt.ChooseMenuItem(copy.item); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if got := tt.Clipboard(); got != copy.want {
+			t.Errorf("%s put %q on the clipboard, want %q", copy.item, got, copy.want)
+		}
+	}
+}

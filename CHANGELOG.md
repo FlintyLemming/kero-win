@@ -1,5 +1,54 @@
 # Changelog
 
+## 2.1.36-patch.2026120421
+
+Based on upstream Kero 2.1.36, without its coding-agent, remote-host and
+Dock badge changes.
+
+- Kero is now a local terminal: remote hosts, the server build, the
+  built-in browser and the `kero` command line are removed, and sessions
+  run inside the app rather than in a background `kerod`. Quitting Kero
+  ends the programs in your sessions; with **Restore sessions when Kero
+  opens** in Settings › General (`restore-sessions`, on by default) they
+  start again in their folders, with their scrollback, when Kero opens.
+  Quitting while a program other than the shell runs asks first (**Ask
+  before closing a running program**, `confirm-close`). Settings of the
+  removed features in the configuration file are ignored, and dropped the
+  next time settings are saved.
+- Restored sessions that follow their workspace's default command run
+  that command again.
+- Session status (working, waiting, error, finished unseen) is removed,
+  with its icons, notifications, Dock badge, jump-to-session shortcut and
+  sidebar counts. A pane whose shell exited is still marked, and
+  Settings › Notifications keeps **Play a sound** for the notifications
+  programs post.
+- The top tab bar's new-tab button is a Windows Terminal–style split
+  button: `+` starts a session as before, and `⌄` lists your shells, with
+  the default one in bold, then Settings, Command Palette and About.
+  Right-clicking `+` opens the same menu, and
+  <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>1</kbd>…<kbd>9</kbd> open a tab
+  with the 1st–9th shell.
+- `font-zoom = false` stops <kbd>Ctrl</kbd>-scroll,
+  <kbd>Ctrl</kbd><kbd>=</kbd>, <kbd>Ctrl</kbd><kbd>-</kbd>,
+  <kbd>Ctrl</kbd><kbd>0</kbd> and the View menu from changing the font
+  size.
+- A Files row's menu has **Reveal in File Explorer**, **Copy Path**,
+  **Copy Relative Path** and **Insert Path in Pane**, which types the
+  path into the pane without pressing Enter, as dragging the row onto the
+  pane does.
+- <kbd>Ctrl</kbd>-clicking a link that wraps onto the next row opens the
+  whole link.
+- Streaming sessions allocate less memory, and `KERO_HEAP_PROFILE=1`
+  writes a heap profile to the temporary directory when Kero quits, for
+  reports of high memory use.
+- Also in upstream 2.1.36, and already in the previous build: **New
+  sessions start in** (Settings › General) takes a folder of your own;
+  drag a file or folder from the Files tab onto a pane to type its path;
+  files dropped from Explorer on the Files tab are copied into the folder
+  they land on; double-click the sidebar's empty space to start a
+  session; and a wide zsh prompt no longer leaves copies of itself when
+  the window is resized.
+
 ## 2.1.35-patch.2026111521
 
 - Remove AI / coding agent integrations, keeping Kero as a pure terminal multiplexer.

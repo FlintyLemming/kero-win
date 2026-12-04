@@ -238,13 +238,28 @@ func (a *App) deleteEntry(it fileItem) {
 }
 
 // entryMenu is a row's menu: opening it in the app the system opens it
-// with, a new file or folder in its folder, the folder's own for a
-// folder, and the row's rename and delete.
+// with and showing it in the file manager, copying its path, typing that
+// path into the pane, a new file or folder in its folder, the folder's
+// own for a folder, and the row's rename and delete.
 func (a *App) entryMenu(m *ui.Menu, s *proto.Session, pane string, it fileItem) {
 	if m.Item(locales.FilesOpenDefault()).Chosen() {
 		openPath(it.path)
 	}
+	if m.Item(locales.FilesRevealIn(fileManager())).Chosen() {
+		revealPath(it.path)
+	}
 	m.Separator()
+	if m.Item(locales.FilesCopyPath()).Chosen() {
+		a.copyText = it.path
+	}
+	if m.Item(locales.FilesCopyRelPath()).Chosen() {
+		a.copyText = it.rel
+	}
+	m.Separator()
+	// Typed as dragging the row onto the pane types it, without Return.
+	if m.Item(locales.FilesInsertPath()).Chosen() {
+		a.insertPath(s.ID, pane, fileDrag{path: it.path})
+	}
 	dir, rel := it.parent, it.parentRel
 	if it.Dir {
 		dir, rel = it.path, it.rel

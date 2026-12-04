@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo/plugins/updater/native"
 	"github.com/egoist/mygo/ui"
 
+	"kero/internal/heapdump"
 	"kero/internal/proto"
 
 	"kero/locales"
@@ -40,6 +41,9 @@ func runApp() {
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
+	// KERO_HEAP_PROFILE: a heap profile per SIGUSR1, and one at the exit,
+	// which covers the session engine too, as it runs in this process.
+	heapdump.Enable()
 	// Updates from Kero's GitHub releases, in a window of native UI.
 	mygo.Use(native.Plugin)
 	a := newApp()
@@ -102,7 +106,9 @@ func runApp() {
 		a.connect()
 		go a.watchConfig()
 	})
-	if err := mygo.App.Run(); err != nil {
+	err := mygo.App.Run()
+	heapdump.Dump()
+	if err != nil {
 		log.Fatal(err)
 	}
 }

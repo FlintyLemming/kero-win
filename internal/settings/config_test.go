@@ -343,6 +343,19 @@ func TestNewSessionDirectoryFolder(t *testing.T) {
 	}
 }
 
+func TestFontZoom(t *testing.T) {
+	if s, _ := parse(""); !s.FontZoom {
+		t.Fatal("font-zoom is off without the key")
+	}
+	s, probs := parse("font-zoom = false\n")
+	if len(probs) != 0 || s.FontZoom {
+		t.Fatalf("font-zoom = false: %v, %v", s.FontZoom, probs)
+	}
+	if out := format(s, ""); !strings.Contains(out, "font-zoom = false\n") {
+		t.Errorf("font-zoom = false is not written back: %q", out)
+	}
+}
+
 func TestTopTabsConfig(t *testing.T) {
 	if Default().TopTabs {
 		t.Error("top-tabs should be off by default")
