@@ -4,47 +4,20 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/i18n"
 
-	"kero/internal/proto"
 	"kero/internal/settings"
 	"kero/locales"
 )
 
 // The modes of Keep computer awake (settings.KeepAwakeModes): off, the
-// system's own sleep; on, kept awake while Kero runs; working, kept awake
-// while a pane works.
+// system's own sleep; on, kept awake while Kero runs.
 const (
-	awakeOff     = "off"
-	awakeOn      = "on"
-	awakeWorking = "working"
+	awakeOff = "off"
+	awakeOn  = "on"
 )
 
-// keepAwake holds the computer awake, or lets it sleep, as the mode and
-// the sessions ask.
+// keepAwake holds the computer awake, or lets it sleep, as the mode asks.
 func (a *App) keepAwake() {
-	hold := false
-	switch a.set.KeepAwake {
-	case awakeOn:
-		hold = true
-	case awakeWorking:
-		hold = anyWorking(a.st.Sessions)
-	}
-	a.awake.hold(hold)
-}
-
-// anyWorking tells whether a pane of the sessions is Working.
-// Every pane counts, not only the one the session's status comes from,
-// which a pane waiting for the user, or one with output unread, is ahead
-// of.
-func anyWorking(sessions []proto.Session) bool {
-	for i := range sessions {
-		s := &sessions[i]
-		for j := range s.Panes {
-			if s.Panes[j].Status == proto.Working {
-				return true
-			}
-		}
-	}
-	return false
+	a.awake.hold(a.set.KeepAwake == awakeOn)
 }
 
 // awakeModeName names a mode of Keep computer awake.
@@ -52,11 +25,8 @@ func awakeModeName(mode string) string { return awakeModeIn(locales.In(i18n.Loca
 
 // awakeModeIn names a mode of Keep computer awake in the language of msgs.
 func awakeModeIn(msgs locales.Messages, mode string) string {
-	switch mode {
-	case awakeOn:
+	if mode == awakeOn {
 		return msgs.AwakeOn()
-	case awakeWorking:
-		return msgs.AwakeWorking()
 	}
 	return msgs.AwakeOff()
 }

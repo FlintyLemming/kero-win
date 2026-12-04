@@ -14,7 +14,7 @@
 
 将 Kero 精简为纯粹的会话式终端复用器，移除所有面向 Coding Agent 的耦合逻辑：
 
-- **状态检测精简**：移除 `internal/detect`、`agents.toml` 与 OSC `9;4` 进度识别；窗格状态仅通过终端标题 Spinner 或程序主动写入的 OSC `7501` 上报判定（`kero report` 命令已随第 12 节移除）。
+- **状态检测精简**：移除 `internal/detect`、`agents.toml` 与 OSC `9;4` 进度识别；当时窗格状态仅通过终端标题 Spinner 或程序主动写入的 OSC `7501` 上报判定（`kero report` 命令已随第 12 节移除），这套会话状态系统随后在第 14 节整体移除。
 - **CLI 与插件清理**：移除 `kero skill`、`kero hook` 命令以及 Pi / OMP / OpenCode 相关集成插件和文档。
 - **对话历史与恢复清理**：移除 Agent 对话持久化、`kero history`、`kero resume`、侧边栏 `Ended` / `Archived` 列表，恢复会话时直接重新启动 Shell（工作区设置了默认命令时例外，见第 11 节）。
 - **变更对比精简**：移除 Changes 面板中的 Agent Turn 快照、`Last Turn` 基准、`Revert`/`Keep` 操作及 `kero diff --turn`。
@@ -30,7 +30,7 @@
 参考上游 `1.x` 的界面布局，恢复“左侧边栏管理 Projects + 顶部横向标签页管理当前项目会话”的经典模式（默认关闭以保持 `2.x` 默认布局）：
 
 - **设置与配置开关**：在 **Settings → General** 中新增 **Top session tabs / 顶部会话标签页** 开关，并对应配置文件键 `top-tabs = true`（支持设置搜索）。
-- **左侧项目管理**：开启后侧边栏仅列出项目行，支持项目汇总状态、会话数显示、`Cmd/Ctrl+1..9` 快速切换项目、拖拽排序、右键菜单及记忆各项目上次打开的会话；空项目也会保持选中并提示新建会话。
+- **左侧项目管理**：开启后侧边栏仅列出项目行，支持会话数显示、`Cmd/Ctrl+1..9` 快速切换项目、拖拽排序、右键菜单及记忆各项目上次打开的会话；空项目也会保持选中并提示新建会话。
 - **顶部横向标签栏**：在主区域上方横向展示当前项目的会话标签（支持横向滚动、悬停关闭、鼠标中键关闭、双击重命名、`+` 新建会话、水平拖拽重排顺序、右键关闭其他/右侧会话，`Ctrl+Tab` 在当前项目标签内切换），并自动协调侧边栏折叠按钮与系统窗口控制按钮位置。
 
 <img width="914" height="321" alt="图片" src="https://github.com/user-attachments/assets/9b70e51c-2180-4022-8a7f-02435ce60fef" />
@@ -97,7 +97,7 @@
 
 - **远程主机与服务端**：删除 **设置 → 主机（Hosts）** 页面及 `host`、`listen`、`listen-allow`、`remote-updates` 配置项；移除 SSH / WSL / tailnet 远程主机连接、`kerod` 的 Tailscale 监听、远程安装与更新、向远程窗格上传粘贴的图片与文件、远程目录选择器；删除 `cmd/kero-server`、`internal/remote`、`internal/tailscale`、`internal/service`、`internal/update` 以及服务端构建 / 安装脚本。侧边栏、顶部标签页与新建工作区弹窗不再出现主机名、主机颜色或主机选择。
 - **内置浏览器**：删除浏览器窗格（`New Browser Pane` / `Open Location`）、广告拦截（`internal/adblock`）、**设置 → 浏览器** 页面及 `browser-block-ads`、`browser-filter-list` 配置项。旧版本保存的浏览器窗格在恢复时直接丢弃，只含浏览器窗格的会话随之移除。
-- **命令行（`kero` CLI）**：删除 `kero` 命令及其全部子命令（`kero new`、`kero do`、`kero report`、`kero browser`、`kero config`、`kero daemon` 等）、**安装命令行工具…** 菜单项、**设置 → 命令行** 页面（含 Remote Control / `remote-control`）以及 `internal/cli`、`internal/clilink`；窗格环境不再注入 `KERO_SESSION`、`KERO_PANE`、`KERO_SOCKET`。程序仍可直接写入 OSC `7501` 上报自身状态。
+- **命令行（`kero` CLI）**：删除 `kero` 命令及其全部子命令（`kero new`、`kero do`、`kero report`、`kero browser`、`kero config`、`kero daemon` 等）、**安装命令行工具…** 菜单项、**设置 → 命令行** 页面（含 Remote Control / `remote-control`）以及 `internal/cli`、`internal/clilink`；窗格环境不再注入 `KERO_SESSION`、`KERO_PANE`、`KERO_SOCKET`。（程序写入 OSC `7501` 上报自身状态的能力随后在第 14 节移除。）
 - **本地会话引擎**：本节完成时会话仍运行在本机后台守护进程 `kerod` 中；`kerod` 随后在第 13 节中移除，会话改在 Kero 应用内运行。
 - **兼容旧配置**：配置文件里已移除的键（`host`、`listen`、`listen-allow`、`remote-updates`、`remote-control`、`browser-block-ads`、`browser-filter-list`）读取时不再报错，并会在下次保存设置时自动清除。
 
@@ -112,6 +112,18 @@
 - **从旧版本升级**：新版本首次启动时，会先让仍在运行的旧版 `kerod` 保存状态并退出，再接管并恢复其会话。两者共用 `kerod.lock`，不会同时运行；若已有另一个 Kero 在运行同一数据目录中的会话，会提示先退出它再重试。
 - **界面清理**：删除 **设置 → 高级 → 后台服务** 分组、底栏的“重启后台服务”提示、命令面板中的 **Restart Background Service** 与更新后重启 `kerod` 的提示；日志改为数据目录下的 `kero.log`，可在 **设置 → 高级 → 数据 → 日志** 中打开所在位置。
 - **文档**：同步更新中、英、日文档（首页、快速开始、会话、快捷键、状态、配置）、Bug 反馈模板与 `RELEASING.md`。
+
+### 14. 移除会话状态与 AI Agent 联动残留
+
+第 1 节移除 Coding Agent 专属功能后，仍保留着一套为 Agent 工作流设计的“会话状态”系统（运行中 / 等待你 / 出错 / 完成未查看），它的作用就是盯着 Agent 干活。本节将其连同相关联动整体移除，Kero 不再判断窗格“在忙什么”：
+
+- **状态图标与对勾**：侧边栏会话行、顶部标签页、工作区行（`top-tabs`）、窗格标题栏、分屏窗格列表与命令面板不再显示转圈 / 进度环、等待你的琥珀色圆环、出错标记，以及“完成未查看”的实心对勾和空闲时的灰色对勾；只有 Shell 已退出的会话 / 窗格仍显示淡色的圆圈叉号，标题栏保留“已退出 {code}”与“重新启动”。会话名不再因未读加粗，侧边栏会话行不再显示状态持续时长（按住 `Cmd` / `Ctrl` 时仍显示 `1..9` 快捷键），详细行的第二行只显示分支与改动（没有时显示文件夹）。
+- **状态判定与协议**：会话引擎不再通过标题 Spinner 判断“运行中”，不再解析 OSC `7501`（Program Status Protocol）上报及其查询应答，也不再记录“已查看 / 未读”；`proto.Status` 只剩 `idle` / `exited`，删除 `Pane` 的 `Unread`、`Message`、`Kind`、`Progress`、`Records`、`Since` 以及 `State.Viewed`。仍解析 OSC `133;D`（第 11 节重跑默认命令所需）。Git 状态统一每 30 秒刷新（原先运行中为 4 秒），右侧 Changes / Files 不再在运行中每隔几秒重新读取，仍随 Git 状态变化及切换会话时更新。
+- **通知与 Dock**：删除“会话需要你 / 程序完成 / 程序失败”通知与 Dock 角标、弹跳（`notify-on-waiting`、`notify-on-done`、`notify-on-error`、`dock-badge`、`dock-bounce`）。程序自己发出的桌面通知（OSC 9 / 777 / 99）照常显示，**设置 → 通知** 只保留 **播放声音**（`notify-sound`）与 **发送测试通知**。
+- **跳转与计数**：删除 **跳到需要你的会话**（`session.attention`，`Cmd+J` / `Ctrl+Shift+J`）、侧边栏底部的“需要你 / 运行中 / 完成未查看”计数、项目头部的“N 个需要你”，以及会话右键菜单的 **标记为已读**。
+- **会话命名与保持唤醒**：`session-name` 去掉 `lead`（需要你的窗格），只剩 `focused` / `folder`；**保持电脑唤醒** 去掉“工作时”，只剩“关闭 / 始终”（`keep-computer-awake = off` / `on`）。
+- **兼容旧配置**：配置文件里的上述已删除键，以及第 1 节遗留的 `resume-agents`、`session-history`，读取时不再报错，并在下次保存设置时清除；`session-name = lead` 读作 `focused`，`keep-computer-awake = working` / `agents` 读作 `off`；绑定到 `session.attention`、`conversation.resume` 的 `keybind` 会被忽略。
+- **文档**：中、英、日文档的“状态与通知”页改为“通知”页，并同步首页、快速开始、会话、窗格、Changes、快捷键与配置页，删除其中残留的 Agent 相关描述（对话恢复与历史、`Last Turn`、`Revert` / `Keep` 等）。
 
 ## 版本号与 Tag 规则
 

@@ -36,16 +36,14 @@ keybind = cmd+shift+d=pane.split.down
 | キー                    | デフォルト | 説明                                                          |
 | ----------------------- | ---------- | ------------------------------------------------------------- |
 | `new-session-directory` | `current`  | 新規セッションの開始場所: `current`、`project`、`home`、または `~/Developer` のようなフォルダ |
-| `session-name`          | `focused`  | 名前を付けていないセッションの名前の付け方: `focused`、`lead`、`folder`（[詳しく](./sessions.md#how-an-unnamed-session-is-named)） |
-| `sidebar-rows`          | `detailed` | サイドバーでのセッションの表示: `detailed` はステータスメッセージ、なければブランチと変更を 2 行目に表示、`compact` は 1 行で表示 |
+| `session-name`          | `focused`  | 名前を付けていないセッションの名前の付け方: `focused`、`folder`（[詳しく](./sessions.md#how-an-unnamed-session-is-named)） |
+| `sidebar-rows`          | `detailed` | サイドバーでのセッションの表示: `detailed` はブランチと変更、なければフォルダを 2 行目に表示、`compact` は 1 行で表示 |
 | `sidebar-session-count` | `true`    | サイドバーのプロジェクト名の横に、含まれるセッションの数を表示 |
 | `focus-follows-mouse`   | `false`    | ポインタが入ったペインにフォーカスを移す                      |
 | `confirm-close`         | `true`     | プログラムが実行中のペインを閉じる前、またはその間に Kero を終了する前に確認する |
 | `restore-sessions`      | `true`     | Kero を開いたとき、セッションをスクロールバックとともに再び開始する |
-| `resume-agents`         | `true`     | セッションの再開時に、各ペインで動いていたエージェントの会話を再開する |
-| `session-history`       | `false`    | 終了したエージェントの会話をサイドバーに一覧し、再開やアーカイブができるようにする（[詳細](./sessions.md#ended-sessions)） |
 | `macos-show-app-icon`   | `dock-and-menubar` | macOS で Kero のアイコンを表示する場所: `dock-and-menubar`、`dock`、`menubar`。メニューバーに表示している間は、ウインドウを閉じても Kero はそこで動き続ける。Windows と Linux では常に通知領域に表示し、ウインドウを閉じても同じく動き続ける |
-| `keep-computer-awake`   | `off`              | このコンピュータをスリープさせない: `off`、`on`(Kero の実行中ずっと)、`agents`(このマシンでエージェントが作業している間)。コマンドパレットや、メニューバーまたは通知領域の Kero アイコンのメニューからも選べる。Mac の蓋を閉じるとスリープする |
+| `keep-computer-awake`   | `off`              | このコンピュータをスリープさせない: `off`、または `on`(Kero の実行中ずっと)。コマンドパレットや、メニューバーまたは通知領域の Kero アイコンのメニューからも選べる。Mac の蓋を閉じるとスリープする |
 
 ## 外観
 
@@ -92,14 +90,9 @@ keybind = cmd+shift+d=pane.split.down
 
 ## 通知
 
-| キー                | デフォルト | 説明                                           |
-| ------------------- | ---------- | ---------------------------------------------- |
-| `notify-on-waiting` | `true`     | セッションが対応を求めたとき                   |
-| `notify-on-done`    | `true`     | エージェントが完了したとき                     |
-| `notify-on-error`   | `true`     | プログラムが失敗を報告したとき                 |
-| `notify-sound`      | `false`    | 通知とともにサウンドを再生する                 |
-| `dock-badge`        | `true`     | 対応が必要なセッションの数を Dock アイコンに表示する |
-| `dock-bounce`       | `false`    | セッションが対応を求めたときに Dock アイコンを 1 回弾ませる |
+| キー           | デフォルト | 説明                                                                         |
+| -------------- | ---------- | ---------------------------------------------------------------------------- |
+| `notify-sound` | `false`    | プログラムが送る通知とともにサウンドを再生する（[詳しく](./notifications.md)） |
 
 ## Git
 

@@ -5,7 +5,6 @@ import (
 	"math"
 	"runtime"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -332,7 +331,6 @@ func (a *App) sidebar(c *ui.Context, pal *palette, bar ui.TitleBar) {
 		}
 	})
 	a.sidebarFooter(c, pal)
-	c.After(20 * time.Second) // times ago move on
 }
 
 func (a *App) groupView(c *ui.Context, pal *palette, g group, gi, at int, n *int) {
@@ -353,12 +351,6 @@ func (a *App) groupView(c *ui.Context, pal *palette, g group, gi, at int, n *int
 func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving bool, n *int) {
 	id, key := g.project.ID, g.key()
 	collapsed := a.prefs.Collapsed[key]
-	needs := 0
-	for _, s := range g.sessions {
-		if s.Status == proto.Waiting {
-			needs++
-		}
-	}
 	top := float32(18)
 	if gi == 0 {
 		top = 2
@@ -415,9 +407,6 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 		turn := chev.AnimateTo("turn", 90*(1-b2f(collapsed)), ui.Snappy)
 		chev.Rotate(turn).Opacity(chev.Animate("shown", b2f(hovered || collapsed), 120*time.Millisecond))
 		ui.Spacer(c)
-		if needs > 0 {
-			ui.Text(c, locales.SidebarNeedsYou(needs)).FontSize(12.5).FontWeight(500).TextColor(pal.attention).SingleLine()
-		}
 		if hovered {
 			b := ui.ButtonBase(c.Key("add")).Size(20, 20).Radius(5).Center().TextColor(pal.textMuted).Label(locales.NewSessionIn(g.project.Name)).Tooltip(locales.ActionNewSession())
 			if b.Hovered() {
@@ -479,9 +468,6 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int) 
 	if s.Process != "" {
 		tip = s.Process + " · " + tip
 	}
-	if s.Message != "" {
-		tip = s.Message + "\n" + tip
-	}
 	g := sessionGit(s)
 	if g != nil {
 		tip += "\n" + gitSummary(g)
@@ -503,7 +489,7 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int) 
 			}
 			return
 		}
-		// The program the lead pane runs, whose status the row shows.
+		// The program the lead pane runs.
 		size := float32(14)
 		if detailed {
 			size = 16
@@ -511,29 +497,28 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int) 
 		ui.Icon(c, programIcon(&s.Pane)).Size(size, size).TextColor(programColor(pal, &s.Pane)).Shrink(0)
 		name := func() {
 			name := ui.Text(c, s.DisplayName(a.set.SessionName)).FontSize(13.5).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0).TextColor(pal.text)
-			if s.Unread {
-				name.FontWeight(650)
-			}
-			if s.Status == proto.Exited && !s.Unread {
+			if s.Status == proto.Exited {
 				name.TextColor(pal.textMuted)
 			}
 			if len(s.Panes) > 1 {
 				a.panesToggle(c, pal, s, expanded)
 			}
 		}
-		when := func() {
+		// The shortcut that shows the session, while Cmd is held: the
+		// name gives way to it, never it to the name.
+		keys := func() {
 			if c.Modifiers() == ui.Cmd && index <= 9 {
 				ui.Text(c, actions.Glyphs(fmt.Sprintf("CmdOrCtrl+%d", index))).FontSize(12).TextColor(pal.textMuted).FontFeatures("tnum").SingleLine().Shrink(0)
-			} else {
-				// The name gives way to these, never they to the name.
-				ui.Text(c, ago(s.Since, c.Now())).FontSize(12.5).TextColor(pal.textFaint).FontFeatures("tnum").SingleLine().Shrink(0)
 			}
 		}
 		trailing := func() {
-			// Close takes the status's fixed slot, so hovering moves no text.
+			// Close takes the exited mark's fixed slot, so hovering moves
+			// no text.
 			ui.Box(c.Key("trailing")).Size(20, 20).Shrink(0).Center().Children(func() {
 				if !hovered {
-					statusIconP(c, pal, s.Status, s.Unread, s.Progress, 15)
+					if s.Status == proto.Exited {
+						exitedIcon(c, pal, 15)
+					}
 					return
 				}
 				b := ui.ButtonBase(c.Key("close")).Size(20, 20).Radius(5).Center().TextColor(pal.textMuted).
@@ -549,22 +534,17 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int) 
 			})
 		}
 		if detailed {
-			// The name, the time and the status over what the session is
-			// at, on a line of the whole row's width, so that a long
-			// branch reads as far as it can.
+			// The name over what the session is at, on a line of the
+			// whole row's width, so that a long branch reads as far as it
+			// can.
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					name()
 					ui.Spacer(c)
-					when()
+					keys()
 					trailing()
 				})
-				line, msg := rowDetail(s, g, proto.ShortDir(s.WorkDir()))
-				fg := pal.textFaint
-				if msg {
-					fg = pal.textMuted
-				}
-				ui.Text(c, line).FontSize(12).TextColor(fg).SingleLine().Ellipsis("…").MinWidth(0)
+				ui.Text(c, rowDetail(g, proto.ShortDir(s.WorkDir()))).FontSize(12).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0)
 			})
 		} else {
 			name()
@@ -573,7 +553,7 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int) 
 				ui.Text(c, b).FontSize(12).TextColor(pal.textFaint).SingleLine().Ellipsis("…").Shrink(3).MinWidth(24).MaxWidth(120)
 			}
 			ui.Spacer(c)
-			when()
+			keys()
 			trailing()
 		}
 	})
@@ -608,8 +588,8 @@ func (a *App) panesToggle(c *ui.Context, pal *palette, s *proto.Session, expande
 }
 
 // paneRow is a pane of an expanded split session, under its row: its
-// program, its name, where it works and its status. A click shows the
-// session with that pane focused.
+// program, its name, where it works, and a mark once its shell exited. A
+// click shows the session with that pane focused.
 func (a *App) paneRow(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pane, detailed bool) {
 	sid, pid := s.ID, p.ID
 	// The pane's program under the session's, its name under the
@@ -649,11 +629,7 @@ func (a *App) paneRow(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pa
 	} else if p.WorkDir() != s.WorkDir() && p.WorkDir() != "" {
 		where = proto.DirName(p.WorkDir())
 	}
-	tip := dir
-	if p.Message != "" {
-		tip = p.Message + "\n" + tip
-	}
-	pointerTooltip(c, row, "tip-"+sid+"/"+pid, tip)
+	pointerTooltip(c, row, "tip-"+sid+"/"+pid, dir)
 	row.ContextMenu(func(m *ui.Menu) {
 		if s.Zoomed != pid && m.Item(locales.ActionZoomPane()).Chosen() {
 			a.defer_(func() {
@@ -670,29 +646,26 @@ func (a *App) paneRow(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pa
 	row.Children(func() {
 		ui.Icon(c, programIcon(p)).Size(13, 13).TextColor(programColor(pal, p)).Shrink(0)
 		name := ui.Text(c, p.PaneName()).FontSize(12.5).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0).TextColor(pal.textMuted)
-		if focused || p.Unread {
+		if focused {
 			name.TextColor(pal.text)
 		}
 		if where != "" && where != p.PaneName() {
 			ui.Text(c, where).FontSize(12).TextColor(pal.textFaint).SingleLine().Ellipsis("…").Shrink(3).MinWidth(24).MaxWidth(100)
 		}
 		ui.Spacer(c)
-		statusIconP(c, pal, p.Status, p.Unread, p.Progress, 13)
+		if p.Status == proto.Exited {
+			exitedIcon(c, pal, 13)
+		}
 	})
 }
 
-// rowDetail is the second line of a session's detailed row: its program's
-// status message, else its worktree's branch and changes, else its folder,
-// dir. msg tells it is a message, which reads stronger than the others.
-func rowDetail(s *proto.Session, g *proto.GitInfo, dir string) (line string, msg bool) {
-	if s.Message != "" {
-		// A notification's text can run over lines: the row has one.
-		return strings.Join(strings.Fields(s.Message), " "), true
-	}
+// rowDetail is the second line of a session's detailed row: its
+// worktree's branch and changes, else its folder, dir.
+func rowDetail(g *proto.GitInfo, dir string) string {
 	if g != nil {
-		return gitSummary(g), false
+		return gitSummary(g)
 	}
-	return dir, false
+	return dir
 }
 
 // renameStarted keeps a rename from ending in the frame it began in,
@@ -714,11 +687,6 @@ func (a *App) sessionMenu(m *ui.Menu, s *proto.Session) {
 	if s.Status == proto.Exited {
 		if m.Item(locales.CommonRestart()).Chosen() {
 			a.restartSession(id)
-		}
-	}
-	if s.Unread {
-		if m.Item(locales.SessionMarkRead()).Chosen() {
-			a.call("view", proto.ViewParams{ID: id}, func(error) { a.local().viewSent = nil; a.reportView() })
 		}
 	}
 	m.Submenu(locales.SessionMoveToProject(), func(m *ui.Menu) {
@@ -746,10 +714,8 @@ func (a *App) sessionMenu(m *ui.Menu, s *proto.Session) {
 }
 
 // sidebarFooter is the sidebar's foot: the buttons for projects, the
-// palette and Settings; then, at the right, what across the sessions
-// wants a look, each a button going to the next session of it, and
-// nothing while nothing does, or how the session engine stands while it
-// is not ready.
+// palette and Settings; then, at the right, how the session engine
+// stands while it is not ready.
 func (a *App) sidebarFooter(c *ui.Context, pal *palette) {
 	ui.Row(c).Height(36).Shrink(0).Padding(0, 12, 4, 12).Gap(2).AlignItems(ui.Center).DragWindow().Children(func() {
 		iconButton(c, "open-project", folderIcon, a.tip(locales.ActionOpenProject(), "project.open"), pal, a.openProject)
@@ -758,50 +724,13 @@ func (a *App) sidebarFooter(c *ui.Context, pal *palette) {
 		ui.Spacer(c)
 		switch a.local().conn {
 		case connReady:
-			waiting := func(s *proto.Session) bool { return s.Status == proto.Waiting }
-			working := func(s *proto.Session) bool { return s.Status == proto.Working }
-			done := func(s *proto.Session) bool { return s.Status == proto.Idle && s.Unread }
-			a.footerChip(c, pal, proto.Waiting, false, waiting, pal.attention, locales.FooterNeedsYou, a.tip(locales.FooterGoToIt(), "session.attention"), a.jumpToAttention)
-			a.footerChip(c, pal, proto.Working, false, working, pal.textMuted, locales.FooterWorking, locales.FooterGoToIt(), nil)
-			a.footerChip(c, pal, proto.Idle, true, done, pal.textMuted, locales.FooterDone, locales.FooterGoToIt(), nil)
+			// Nothing to say.
 		case connConnecting:
 			a.footerNote(c, pal, pal.textFaint, locales.StatusConnecting())
 		default:
 			a.footerNote(c, pal, pal.danger, locales.StatusDisconnected())
 		}
 	})
-}
-
-// footerChip counts the sessions that are, by is, as their rows' status
-// icon and the count, in fg; a click goes to the next of them, by jump,
-// or else after the one shown. one and many word its label and tooltip,
-// as "%d session needs you". It shows nothing while none is.
-func (a *App) footerChip(c *ui.Context, pal *palette, st proto.Status, unread bool, is func(*proto.Session) bool, fg ui.Color, say func(int) string, hint string, jump func()) {
-	n := 0
-	for i := range a.st.Sessions {
-		if is(&a.st.Sessions[i]) {
-			n++
-		}
-	}
-	if n == 0 {
-		return
-	}
-	words := say(n)
-	b := ui.ButtonBase(c.Key("chip-"+string(st))).Height(24).Padding(0, 8, 0, 6).Gap(5).Radius(12).AlignItems(ui.Center).
-		Label(words).Tooltip(words + " · " + hint)
-	if b.Hovered() {
-		b.Background(pal.rowHover)
-	}
-	b.Children(func() {
-		statusIcon(c, pal, st, unread, 12)
-		ui.Textf(c, "%d", n).FontSize(12).FontWeight(500).TextColor(fg).FontFeatures("tnum")
-	})
-	if b.Clicked() {
-		if jump == nil {
-			jump = func() { a.jumpTo(is) }
-		}
-		jump()
-	}
 }
 
 // footerNote says how the session engine stands, by a dot.
@@ -812,116 +741,19 @@ func (a *App) footerNote(c *ui.Context, pal *palette, dot ui.Color, label string
 	})
 }
 
-// ago is how long ago a time in Unix milliseconds was, shortly, as
-// proto.Ago writes it, in the language the app shows.
-func ago(ms int64, now time.Time) string {
-	if ms == 0 {
-		return ""
-	}
-	d := now.Sub(time.UnixMilli(ms))
-	switch {
-	case d < time.Minute:
-		return locales.AgoNow()
-	case d < time.Hour:
-		return locales.AgoMinutes(int(d / time.Minute))
-	case d < 24*time.Hour:
-		return locales.AgoHours(int(d / time.Hour))
-	case d < 7*24*time.Hour:
-		return locales.AgoDays(int(d / (24 * time.Hour)))
-	}
-	return locales.AgoWeeks(int(d / (7 * 24 * time.Hour)))
-}
-
-// statusIcon draws a session's status, as the sidebar shows it: a ring
-// turning while it works, an amber ring when it needs the user, a filled
-// check when it finished unseen, a faint check once seen.
-func statusIcon(c *ui.Context, pal *palette, st proto.Status, unread bool, size float32) ui.Element {
-	return statusIconP(c, pal, st, unread, -1, size)
-}
-
-// statusIconP is statusIcon with a program's progress (OSC 7501), 0–100,
-// which a working ring fills instead of turning; -1 for none.
-func statusIconP(c *ui.Context, pal *palette, st proto.Status, unread bool, progress int, size float32) ui.Element {
-	box := ui.Box(c).Size(size, size).Shrink(0)
-	switch {
-	case st == proto.Working:
-		box.Label(locales.StatusWorking())
-	case st == proto.Waiting:
-		box.Label(locales.StatusNeedsYou())
-	case st == proto.Exited:
-		box.Label(locales.StatusExited())
-	case st == proto.Failed:
-		box.Label(locales.StatusFailed())
-	case unread:
-		box.Label(locales.StatusDone())
-	}
+// exitedIcon marks a session or pane whose shell exited: a faint ring
+// with a cross.
+func exitedIcon(c *ui.Context, pal *palette, size float32) ui.Element {
+	box := ui.Box(c).Size(size, size).Shrink(0).Label(locales.StatusExited())
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		cx, cy := r.X+r.W/2, r.Y+r.H/2
 		rad := min(r.W, r.H)/2 - 1
-		switch {
-		case st == proto.Working && progress >= 0:
-			var track ui.Path
-			track.Circle(cx, cy, rad)
-			p.StrokePath(&track, 1.7, pal.text.Alpha(0.13))
-			// From the top, clockwise: the circle starts at 3 o'clock.
-			p.Transform(ui.Rotation(-90), cx, cy, func() {
-				var arc ui.Path
-				arc.Circle(cx, cy, rad)
-				p.StrokePath(arc.Trim(0, max(0.02, float32(progress)/100)), 1.7, pal.text)
-			})
-		case st == proto.Working:
-			var track ui.Path
-			track.Circle(cx, cy, rad)
-			p.StrokePath(&track, 1.7, pal.text.Alpha(0.13))
-			p.AnimationFrame()
-			deg := float32(p.Now().UnixMilli()%1000) / 1000 * 360
-			p.Transform(ui.Rotation(deg), cx, cy, func() {
-				var arc ui.Path
-				arc.Circle(cx, cy, rad)
-				p.StrokePath(arc.Trim(0, 0.3), 1.7, pal.text)
-			})
-		case st == proto.Waiting:
-			var ring ui.Path
-			ring.Circle(cx, cy, rad)
-			p.StrokePath(&ring, 1.7, pal.attention)
-			p.AnimationFrame()
-			pulse := float32(0.5 + 0.5*math.Sin(float64(p.Now().UnixMilli()%1600)/1600*2*math.Pi))
-			var dot ui.Path
-			dot.Circle(cx, cy, rad*0.42)
-			p.FillPath(&dot, pal.attention.Alpha(0.65+0.35*pulse))
-		case st == proto.Failed:
-			var disc ui.Path
-			disc.Circle(cx, cy, rad+0.5)
-			col := pal.danger
-			if !unread {
-				col = pal.danger.Alpha(0.75)
-			}
-			p.FillPath(&disc, col)
-			p.Line(cx, cy-rad*0.45, cx, cy+rad*0.08, 1.7, pal.onDone)
-			var dot ui.Path
-			dot.Circle(cx, cy+rad*0.42, 1)
-			p.FillPath(&dot, pal.onDone)
-		case st == proto.Exited:
-			col := pal.textFaint
-			if unread {
-				col = pal.danger
-			}
-			var ring ui.Path
-			ring.Circle(cx, cy, rad)
-			p.StrokePath(&ring, 1.5, col)
-			k := rad * 0.38
-			p.Line(cx-k, cy-k, cx+k, cy+k, 1.5, col)
-			p.Line(cx+k, cy-k, cx-k, cy+k, 1.5, col)
-		case unread:
-			var disc ui.Path
-			disc.Circle(cx, cy, rad+0.5)
-			p.FillPath(&disc, pal.done)
-			check := (&ui.Path{}).MoveTo(cx-rad*0.42, cy+0.2).LineTo(cx-rad*0.08, cy+rad*0.36).LineTo(cx+rad*0.46, cy-rad*0.34)
-			p.StrokePath(check, 1.6, pal.onDone)
-		default:
-			check := (&ui.Path{}).MoveTo(cx-rad*0.62, cy+0.4).LineTo(cx-rad*0.12, cy+rad*0.5).LineTo(cx+rad*0.66, cy-rad*0.46)
-			p.StrokePath(check, 1.5, pal.textFaint)
-		}
+		var ring ui.Path
+		ring.Circle(cx, cy, rad)
+		p.StrokePath(&ring, 1.5, pal.textFaint)
+		k := rad * 0.38
+		p.Line(cx-k, cy-k, cx+k, cy+k, 1.5, pal.textFaint)
+		p.Line(cx+k, cy-k, cx-k, cy+k, 1.5, pal.textFaint)
 	})
 	return box
 }

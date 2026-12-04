@@ -154,47 +154,6 @@ func (a *App) reorderTab(id string, g group, at int) {
 	a.moveSessionIndex(id, g.project.ID, target)
 }
 
-func projectStatusSummary(sessions []*proto.Session) (st proto.Status, unread bool, progress int, needs int) {
-	progress = -1
-	st = proto.Idle
-	hasSession := false
-	rank := func(x proto.Status, u bool) int {
-		switch {
-		case x == proto.Waiting:
-			return 5
-		case x == proto.Failed:
-			return 4
-		case x == proto.Working:
-			return 3
-		case u:
-			return 2
-		case x == proto.Idle:
-			return 1
-		default:
-			return 0
-		}
-	}
-	for _, s := range sessions {
-		hasSession = true
-		if s.Status == proto.Waiting {
-			needs++
-		}
-		if s.Unread {
-			unread = true
-		}
-		if s.Status == proto.Working && s.Progress > progress {
-			progress = s.Progress
-		}
-		if rank(s.Status, s.Unread) > rank(st, false) {
-			st = s.Status
-		}
-	}
-	if !hasSession {
-		return "", false, -1, 0
-	}
-	return st, unread, progress, needs
-}
-
 // projectGroupView renders a project as a compact selectable row in the
 // left sidebar when TopTabs mode is active, reusing project drag targets.
 func (a *App) projectGroupView(c *ui.Context, pal *palette, g group, gi, at int, n *int) {
@@ -217,7 +176,6 @@ func (a *App) projectRow(c *ui.Context, pal *palette, g group, gi int, moving bo
 	activeG, hasActive := a.selectedGroup()
 	selected := hasActive && activeG.key() == key
 	renaming := id != "" && a.renamingProject == id
-	st, unread, progress, needs := projectStatusSummary(g.sessions)
 
 	top := float32(0)
 	if gi == 0 {
@@ -285,9 +243,7 @@ func (a *App) projectRow(c *ui.Context, pal *palette, g group, gi int, moving bo
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				title := ui.Text(c, g.project.Name).FontSize(13.5).FontWeight(600).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0).TextColor(pal.text)
-				if unread {
-					title.FontWeight(650)
-				} else if !selected && len(g.sessions) == 0 {
+				if !selected && len(g.sessions) == 0 {
 					title.TextColor(pal.textMuted)
 				}
 				ui.Spacer(c)
@@ -295,12 +251,8 @@ func (a *App) projectRow(c *ui.Context, pal *palette, g group, gi int, moving bo
 					ui.Text(c, actions.Glyphs(fmt.Sprintf("CmdOrCtrl+%d", index))).FontSize(12).TextColor(pal.textMuted).FontFeatures("tnum").SingleLine().Shrink(0)
 				}
 			})
-			subColor := pal.textFaint
 			subText := ""
 			switch {
-			case needs > 0:
-				subText = locales.SidebarNeedsYou(needs)
-				subColor = pal.attention
 			case len(g.sessions) == 0:
 				subText = locales.SidebarNoSessions()
 			case a.set.SidebarCount:
@@ -310,10 +262,7 @@ func (a *App) projectRow(c *ui.Context, pal *palette, g group, gi int, moving bo
 			default:
 				subText = locales.SidebarSessionsCount(len(g.sessions))
 			}
-			sub := ui.Text(c, subText).FontSize(12).TextColor(subColor).SingleLine().Ellipsis("…").MinWidth(0)
-			if needs > 0 {
-				sub.FontWeight(500)
-			}
+			ui.Text(c, subText).FontSize(12).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0)
 		})
 		ui.Box(c.Key("trailing")).Size(20, 20).Shrink(0).Center().Children(func() {
 			if hovered && id != "" {
@@ -340,10 +289,6 @@ func (a *App) projectRow(c *ui.Context, pal *palette, g group, gi int, moving bo
 						}
 					})
 				}
-				return
-			}
-			if st != "" {
-				statusIconP(c, pal, st, unread, progress, 15)
 			}
 		})
 	})
@@ -527,8 +472,6 @@ func (a *App) sessionTabItem(c *ui.Context, pal *palette, g group, s *proto.Sess
 			ui.Icon(c, programIcon(&s.Pane)).Size(14, 14).TextColor(programColor(pal, &s.Pane)).Shrink(0)
 			name := ui.Text(c, s.DisplayName(a.set.SessionName)).FontSize(13).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
 			switch {
-			case s.Unread:
-				name.FontWeight(650).TextColor(pal.text)
 			case selected:
 				name.FontWeight(550).TextColor(pal.text)
 			case s.Status == proto.Exited:
@@ -553,8 +496,8 @@ func (a *App) sessionTabItem(c *ui.Context, pal *palette, g group, s *proto.Sess
 					}
 					return
 				}
-				if s.Status != proto.Idle || s.Unread {
-					statusIconP(c, pal, s.Status, s.Unread, s.Progress, 13)
+				if s.Status == proto.Exited {
+					exitedIcon(c, pal, 13)
 				}
 			})
 		})

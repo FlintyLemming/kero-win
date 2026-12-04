@@ -42,8 +42,9 @@
 | P009 | 已应用 | 2026-11-15 | `bf7369e` | 快捷键与设置 | 在快捷键设置、配置文件、Edit 菜单与终端中新增可自定义/解绑的复制（`edit.copy`）与粘贴（`edit.paste`）快捷键（含 `Insert` 键录制） |
 | P010 | 已应用 | 2026-11-15 | `d500561`、`bb30f45` | Windows 测试与发布 | 修复 `windows-latest` Runner 下 `TestSaveKeepsASymlinkedConfig` 与 `TestConsoleInheritCursor/system` 兼容性，并补充 `CHANGELOG.md` 发版说明 |
 | P011 | 已应用 | 2026-12-04 | `4930c1d` | 会话恢复 | 恢复会话时（`kerod` 重启，P013 起为 Kero 启动），跟随工作区默认命令的会话重新执行工作区当前的默认命令 |
-| P012 | 已应用 | 2026-12-04 | 待提交 | 功能精简 | 移除服务端 / 远程主机（`kero-server`、tailnet 监听、远程安装与更新）、内置浏览器与 `kero` CLI，改为纯本地终端（本机 `kerod` 随后由 P013 移除） |
-| P013 | 已应用 | 2026-12-04 | 待提交 | 功能精简 | 移除 `kerod` 后台守护进程：会话引擎改在应用内运行，退出 Kero 即结束会话、下次启动时恢复；有程序运行时退出前确认；删除后台服务设置与重启入口 |
+| P012 | 已应用 | 2026-12-04 | `43815a0` | 功能精简 | 移除服务端 / 远程主机（`kero-server`、tailnet 监听、远程安装与更新）、内置浏览器与 `kero` CLI，改为纯本地终端（本机 `kerod` 随后由 P013 移除） |
+| P013 | 已应用 | 2026-12-04 | `43815a0` | 功能精简 | 移除 `kerod` 后台守护进程：会话引擎改在应用内运行，退出 Kero 即结束会话、下次启动时恢复；有程序运行时退出前确认；删除后台服务设置与重启入口 |
+| P014 | 已应用 | 2026-12-04 | 待提交 | 功能精简 | 移除会话状态系统（运行中 / 等待你 / 出错 / 完成未查看、标题 Spinner 与 OSC `7501` 判定、状态通知与 Dock 角标、`session.attention`、各处状态图标与对勾），只保留 Shell 退出标记；兼容旧配置并清理残留的 Agent 文档 |
 
 ---
 
@@ -56,7 +57,7 @@
 - **改动清单**：
   1. **状态检测与协议**：
      - 删除 `internal/detect/`（含所有 `manifests/*.toml` 与测试）以及 `agents.toml` 支持；
-     - 删除 OSC `9;4` 进度识别，仅保留标题 Spinner 与 `kero report`（OSC `7501`）。
+     - 删除 OSC `9;4` 进度识别，仅保留标题 Spinner 与 `kero report`（OSC `7501`）；二者随后分别由 P012（`kero report`）与 P014（标题 Spinner、OSC `7501` 及整个会话状态系统）移除。
   2. **CLI 与 Agent 插件**：
      - 删除 `internal/cli/skill.go`、`internal/cli/skill_test.go`、`internal/cli/hook.go`、`internal/cli/hook_test.go`、`internal/cli/hook_windows_test.go`；
      - 删除 `internal/cli/agents/`（Pi / OMP / OpenCode 插件）；
@@ -321,6 +322,41 @@
   - 上游对 `client.go` 中 `StartDaemon`、`Connect`、`Attach`、`dial` 的修改丢弃；保留 `ConnectVia` / `AttachVia` 与用于迁移的 `DaemonPID` / `StopDaemon`；`proto.Welcome` 不恢复 `App` / `Build`，`internal/build` 不恢复 `Daemon`。
   - 上游新增的“重启后台服务 / 版本过期提示 / 更新后重启 `kerod`”类界面与文案不要合入；合并 `locales/*.json` 后重新运行 `go tool mygo generate` 并删除无人引用的文案。
   - 保留 `main.go` 中的 `__kerod` 早退与 `OnQuit(closeEngine)`；锁文件名 `kerod.lock` 不要改（与旧版 `kerod` 互斥）；退出确认保持在 `a.quit()` 中，不要移到 `OnBeforeQuit`。
+
+### P014：移除会话状态系统与 AI Agent 联动残留
+
+- **日期**：2026-12-04
+- **目的**：P001 移除 Coding Agent 专属功能后，仍保留了为 Agent 工作流设计的“会话状态”系统：标题 Spinner 与 OSC `7501` 判定的 `working` / `waiting` / `error`、“已查看 / 未读（完成未查看）”、状态通知、Dock 角标与弹跳、跳到需要你的会话、侧边栏底部计数，以及各处的状态图标（含工作区行与会话行上几乎常驻的灰色对勾）。这些都是 Agent 联动，本项整体移除，Kero 不再判断窗格“在忙什么”，只保留 Shell 退出（`exited`）这一种状态。起因是 `top-tabs` 模式下工作区行常驻的灰色对勾。
+- **改动清单**：
+  1. **协议（`internal/proto`）**：`Status` 只剩 `Idle` / `Exited`；删除 `Working`、`Waiting`、`Failed`、`Record`、`TitleBusy`、`NameLead`，`Pane` 删除 `Unread`、`Message`、`Kind`、`Progress`、`Records`、`Since`，`State` 删除 `Viewed`；`urgency` / `Lead` 只把已退出的窗格排在前面。状态从未写入 `state.json`，旧状态文件照常读取。
+  2. **会话引擎（`internal/daemon`）**：
+     - `osc.go` 只扫描 OSC `133`（`handleOSC` 只处理 `133;D`，供 P011 重跑默认命令判断命令结束），删除 OSC `7501` 的解析、记录、查询应答与 RIS 复位回调；
+     - `session.go` 删除标题 Spinner 判定（`look`、`titleWorking` / `titleIdle`）、`seen` / `looked` / `records` / `reported`、`viewed()`、`dropLive()`；输入不再清除未读，退出不再置未读；
+     - `daemon.go`、`rpc.go`、`sessions.go`、`store.go` 删除 `viewed`、`State.Viewed` 与 `Since`；`view` RPC 只让 Git 立即刷新所看会话的目录；
+     - `git.go` 以统一的 `gitStep`（30 秒）取代 `gitWorkingStep`（4 秒）/ `gitIdleStep`，删除 `paneDir` / `use` 的 `working`；
+     - 测试：`osc_test.go`、`session_test.go`（`TestProgramOutputLeavesStatus`：标题 Spinner、`7501`、响铃、通知都不改变状态）、`shell_test.go`、`daemon_test.go`、`project_test.go`、`git_test.go` 同步精简。
+  3. **设置（`internal/settings`、`internal/actions`）**：
+     - `Settings` 删除 `NotifyWaiting`、`NotifyDone`、`NotifyFailed`、`DockBadge`、`BounceDock`；`KeepAwakeModes` 只剩 `off` / `on`；`normalize` 校验 `SessionName` 与 `KeepAwake`；
+     - `config.go`：删除 `notify-on-*`、`dock-badge`、`dock-bounce` 键，与 P001 遗留的 `resume-agents`、`session-history` 一起加入 `retired`；新增 `choiceKeyWas`，`session-name = lead` 读作 `focused`，`keep-computer-awake = working` / `agents` 读作 `off`；新增 `retiredActions`（`session.attention`、`conversation.resume`），解析时跳过对应 `keybind`；
+     - `actions.go` 删除 `session.attention` 及其 Windows / Linux 默认键 `Ctrl+Shift+J`；
+     - 测试：`retired_test.go` 新增 `TestRetiredStatusSettings`。
+  4. **应用层（根目录）**：
+     - `app.go`、`hosts.go`、`actions.go`：删除 `statuses`、`notify()`（状态通知、Dock 角标与弹跳、按状态保持唤醒）、`jumpTo` / `jumpToAttention` 与 `session.attention` 的菜单和分发；程序自己的通知（OSC 9 / 777 / 99，`event` 的 `notice`）保留；
+     - `view.go`：`statusIcon` / `statusIconP` 改为只画退出标记的 `exitedIcon`；会话行删除状态持续时长、未读加粗、状态消息 Tooltip 与第二行状态消息（`rowDetail` 只返回分支改动或文件夹），按住 `Cmd` 显示的快捷键保留；删除项目头部“N 个需要你”、底栏计数（`footerChip`）、右键菜单“标记为已读”与 `ago`；
+     - `tabs.go`：删除 `projectStatusSummary`，工作区行不再显示状态与“需要你”副标题；会话标签只在 Shell 退出时显示退出标记；
+     - `panes.go`：窗格标题只在退出时显示退出标记，`paneChips` 只保留前台程序与“已退出 + 重新启动”；`palette.go` 会话项改为程序图标 / 退出标记；
+     - `side.go`、`files.go`：删除 `sessionWorking` 及运行中每隔几秒重新读取 Changes / Files 的逻辑；
+     - `awake.go`：删除 `awakeWorking` / `anyWorking`，保持唤醒只看 `on` / `off`；`theme.go` 删除 `attnSoft`、`done`、`onDone`（`attention` 仅作警告色保留）；
+     - `settings_view.go`、`settings_search.go`：通知页只保留 **播放声音** 与 **发送测试通知**，会话命名去掉 `lead`，并删除对应搜索词；
+     - 测试：删除 `awake_test.go`；`tabs_test.go` 以 `TestTopTabsProjectNoStatus` 验证工作区行在会话空闲、运行程序或退出时都不画状态；`view_test.go` 改写 `TestSidebarFooter`、`TestSidebarRows`、`TestSidebarSplitPanes`，以 `TestSidebarRowKeepsShortcut` 取代 `TestSidebarRowKeepsTime`；`palette_test.go`、`files_test.go`、`claim_test.go`、`project_order_test.go`、`side_test.go` 同步。
+  5. **本地化与文档**：
+     - `locales/*.json` 删除状态、需要你、底栏计数、`ago*`、权限 / 提问 / 登录、通知时机、Dock、`setNameLead`、`awakeWorking`、`actionJumpToAttention`、`toastNothingNeedsYou`、`sessionMarkRead` 等文案，新增 `setPlaySoundDetail`，改写 `emptyDetail`、`setSessionNameDetail`、`setSidebarRowsDetail`、`awakeDetail`，并重新生成 `locales/catalog_gen.go`；
+     - `docs/status.md`（及 `ja`、`zh`）改名为 `notifications.md` 并重写为“通知”页，`docs/sidebar.json` 同步；首页、快速开始、会话、窗格、Changes、快捷键与配置页（中、英、日）删除状态与 Agent 相关描述（含 P001 遗留的对话恢复与历史、`Last Turn`、`Revert` / `Keep`）。`website/` 与 `plans/` 保持上游原样未改。
+- **同步上游时的冲突处理原则**：
+  - 上游对会话状态的任何修改（`proto.Status` 新增状态、`Unread` / `Message` / `Progress` / `Records` / `Viewed`、标题 Spinner 判定、OSC `7501` 解析、状态通知、Dock 角标、`session.attention`、底栏计数、`statusIconP` 的各状态分支、按状态刷新 Git / Changes / Files、`keep-computer-awake` 的工作中模式）一律不合入；上游在相关函数里夹带的非状态改动，按本项后的结构手工移植。
+  - 上游在 `osc.go` 中新增的非 `7501` 序列处理可以合入，但保持“只把需要的 OSC 交给 `handleOSC`”的结构；`133;D` 的处理必须保留（P011 依赖）。
+  - 上游在 `locales/*.json` 中新增或修改的状态类文案不要合入；合并后重新运行 `go tool mygo generate` 与 `go tool mygo i18n check`，并删除无人引用的文案。
+  - 上游若恢复或改写 `docs/status.md`，保持本项的 `docs/*/notifications.md` 结构，只移植与程序通知、退出窗格相关的内容。
 
 ---
 

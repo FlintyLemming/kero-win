@@ -14,8 +14,7 @@ import (
 )
 
 // A pane in a repository has its branch and changes, which stay the same
-// value until they change; an agent going to work starts a turn, whose
-// changes the panel shows, and whose edits can be reverted once it stops.
+// value until they change, and the changes the panel shows.
 func TestGitFollow(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")

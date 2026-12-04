@@ -35,30 +35,28 @@ func TestLayoutSplitRemove(t *testing.T) {
 	}
 }
 
+// A pane whose shell exited leads its session, else the focused one.
 func TestLead(t *testing.T) {
-	panes := []Pane{{ID: "a", Status: Working}, {ID: "b", Status: Idle, Unread: true}, {ID: "c", Status: Waiting}}
+	panes := []Pane{{ID: "a", Status: Idle}, {ID: "b", Status: Idle}, {ID: "c", Status: Exited}}
 	if i := Lead(panes, "a"); panes[i].ID != "c" {
-		t.Fatalf("lead %s, want the one waiting", panes[i].ID)
+		t.Fatalf("lead %s, want the one exited", panes[i].ID)
 	}
 	panes[2].Status = Idle
-	if i := Lead(panes, "a"); panes[i].ID != "b" {
-		t.Fatalf("lead %s, want the unread one", panes[i].ID)
+	if i := Lead(panes, "b"); panes[i].ID != "b" {
+		t.Fatalf("lead %s, want the focused one", panes[i].ID)
 	}
 }
 
 func TestDisplayNameFollowsFocus(t *testing.T) {
-	prog := Pane{ID: "a", Process: "make", Title: "⠋ Fix login", Status: Working}
+	prog := Pane{ID: "a", Process: "make", Title: "⠋ Fix login", Status: Idle}
 	shell := Pane{ID: "b", Shell: "fish", Dir: "/src/web", Status: Idle}
-	s := Session{Pane: prog, Panes: []Pane{prog, shell}, Lead: "a", Focus: "b"}
-	if n := s.DisplayName(NameFocused); n != "Fix login" {
-		t.Fatalf("name %q, want the program's title over an idle shell", n)
+	s := Session{Pane: shell, Panes: []Pane{prog, shell}, Lead: "b", Focus: "b"}
+	if n := s.DisplayName(NameFocused); n != "web" {
+		t.Fatalf("name %q, want the focused shell's folder", n)
 	}
 	s.Panes[1].Process, s.Panes[1].Title = "vim", "main.go"
 	if n := s.DisplayName(NameFocused); n != "main.go" {
 		t.Fatalf("name %q, want the focused program's title", n)
-	}
-	if n := s.DisplayName(NameLead); n != "Fix login" {
-		t.Fatalf("name %q, want the lead's title", n)
 	}
 	s.Panes[0].Dir = "/src/api"
 	if n := s.DisplayName(NameFolder); n != "api" {
@@ -66,7 +64,7 @@ func TestDisplayNameFollowsFocus(t *testing.T) {
 	}
 	s.Focus = "a"
 	if n := s.DisplayName(NameFocused); n != "Fix login" {
-		t.Fatalf("name %q, want the program's title", n)
+		t.Fatalf("name %q, want the program's title, its spinner left out", n)
 	}
 }
 

@@ -498,16 +498,6 @@ func gitStamp(g *proto.GitInfo) string {
 	return fmt.Sprint(g.Root, g.Head, g.Branch, g.Files, g.Added, g.Removed)
 }
 
-// sessionWorking tells that a pane of the session works.
-func sessionWorking(s *proto.Session) bool {
-	for _, p := range s.Panes {
-		if p.Status == proto.Working {
-			return true
-		}
-	}
-	return false
-}
-
 // changesFrame is the Changes tab for a frame: what it lists, made once
 // for the sidebar's tree and the viewer's diffs both.
 type changesFrame struct {
@@ -557,16 +547,10 @@ func (a *App) changesFrameOf(c *ui.Context, s *proto.Session) *changesFrame {
 	// between in one show it as it was, scrolled where it was.
 	scope := changesScope(pane, ch.base)
 	stamp := gitStamp(pane.Git)
-	working := sessionWorking(s)
-	// The list follows the worktree: as its status changes, and every few
-	// seconds while a program works in the session, as a file can change
-	// without its count of lines.
-	stale := scope != ch.scope || stamp != ch.stamp || working && time.Since(ch.fetched) > 5*time.Second
+	// The list follows the worktree, as its status changes.
+	stale := scope != ch.scope || stamp != ch.stamp
 	if stale && !ch.busy && a.local().cl != nil {
 		a.fetchChanges(scope, stamp, pane.ID, ch.base)
-	}
-	if working {
-		c.After(5 * time.Second)
 	}
 
 	// The list of the base shown, else the one fetched last of it; one of

@@ -152,8 +152,6 @@ func (a *App) disconnected(cl *client.Client) {
 	h.cl = nil
 	h.conn = connConnecting
 	a.dropTerms()
-	// What changed while the app was away tells nothing new.
-	clear(a.statuses)
 	time.AfterFunc(300*time.Millisecond, func() { a.update(a.reconnect) })
 }
 

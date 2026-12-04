@@ -438,8 +438,8 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 		}
 		grip.Children(func() {
 			if multi {
-				if p.Status != proto.Idle || p.Unread {
-					statusIconP(c, pal, p.Status, p.Unread, p.Progress, 13)
+				if p.Status == proto.Exited {
+					exitedIcon(c, pal, 13)
 				} else {
 					ui.Icon(c, programIcon(p)).Size(14, 14).TextColor(pal.textFaint)
 				}
@@ -471,7 +471,7 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 		if top {
 			gap.DragWindow()
 		}
-		a.paneChips(c, pal, p, !multi)
+		a.paneChips(c, pal, p)
 		// The button that shows the right sidebar sits by the pane's own,
 		// as one row of buttons.
 		ui.Row(c.Key("buttons")).AlignItems(ui.Center).Children(func() {
@@ -522,67 +522,19 @@ func (a *App) paneControls(c *ui.Context, pal *palette, s *proto.Session, p *pro
 	})
 }
 
-// paneChips says what the pane is doing. With several panes the title
-// already leads with the status icon, so the chips go without (icon false).
-func (a *App) paneChips(c *ui.Context, pal *palette, p *proto.Pane, icon bool) {
-	switch p.Status {
-	case proto.Waiting:
-		msg := p.Message
-		if msg == "" {
-			msg = map[string]string{"permission": locales.PaneNeedsPermission(), "question": locales.PaneHasQuestion(), "auth": locales.PaneNeedsSignIn()}[p.Kind]
-		}
-		if msg == "" {
-			msg = locales.StatusNeedsYou()
-		}
-		chip(c, pal, pal.attnSoft, pal.attention, func() {
-			if icon {
-				statusIcon(c, pal, p.Status, p.Unread, 11)
-			}
-			ui.Text(c, msg).FontSize(12).FontWeight(500).SingleLine().Ellipsis("…").MaxWidth(320)
-		})
-	case proto.Working:
-		chip(c, pal, pal.chip, pal.textMuted, func() {
-			if icon {
-				statusIconP(c, pal, p.Status, false, p.Progress, 11)
-			}
-			label := ago(p.Since, c.Now())
-			if p.Progress >= 0 {
-				label = itoa(p.Progress) + "%"
-			}
-			if p.Message != "" {
-				label = p.Message + " · " + label
-			}
-			ui.Text(c, label).FontSize(12).FontFeatures("tnum").SingleLine().Ellipsis("…").MaxWidth(320)
-		})
-	case proto.Failed:
-		chip(c, pal, pal.danger.Alpha(0.1), pal.danger, func() {
-			if icon {
-				statusIcon(c, pal, p.Status, true, 11)
-			}
-			msg := p.Message
-			if msg == "" {
-				msg = locales.StatusFailed()
-			}
-			ui.Text(c, msg).FontSize(12).FontWeight(500).SingleLine().Ellipsis("…").MaxWidth(320)
-		})
-	case proto.Exited:
+// paneChips says what the pane is doing: the program in its foreground,
+// or that its shell exited, with a button to start it again.
+func (a *App) paneChips(c *ui.Context, pal *palette, p *proto.Pane) {
+	if p.Status == proto.Exited {
 		chip(c, pal, pal.danger.Alpha(0.1), pal.danger, func() {
 			ui.Text(c, locales.PaneExited(itoa(p.ExitCode))).FontSize(12).FontWeight(500).SingleLine()
 		})
 		if button(c, "restart-"+p.ID, locales.CommonRestart(), "", false, pal) {
 			a.restartSession(p.ID)
 		}
-	case proto.Idle:
-		if p.Message != "" {
-			chip(c, pal, pal.chip, pal.textMuted, func() {
-				if icon {
-					statusIcon(c, pal, p.Status, p.Unread, 11)
-				}
-				ui.Text(c, p.Message).FontSize(12).SingleLine().Ellipsis("…").MaxWidth(320)
-			})
-		}
+		return
 	}
-	if p.Process != "" && p.Status != proto.Exited {
+	if p.Process != "" {
 		chip(c, pal, pal.chip, pal.textMuted, func() {
 			ui.Text(c, p.Process).FontSize(12).SingleLine()
 		}).Tooltip(locales.PaneForegroundTip())

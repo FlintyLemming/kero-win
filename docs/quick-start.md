@@ -1,11 +1,11 @@
 ---
 title: Quick Start
-description: Install Kero, open a project and start your first agent session.
+description: Install Kero, open a project and start your first session.
 ---
 
 # Quick Start
 
-Install Kero, open a project, and run your first agent in a session that keeps going after you quit.
+Install Kero, open a project, and run your first program in a session that comes back when you open Kero again.
 
 ## Install
 
@@ -17,15 +17,15 @@ On Windows, sessions run in PowerShell 7 when it is installed, else Windows Powe
 
 Press <kbd>⌘</kbd> <kbd>O</kbd> and choose a folder. Kero adds it to the sidebar as a project and opens a session there.
 
-## Start an agent
+## Run something
 
-Run your agent in the session the way you would in any terminal:
+Run a program in the session the way you would in any terminal:
 
 ```sh
-claude
+npm run dev
 ```
 
-While the agent works, its session shows as **working**. When it stops to ask you something, it turns to **waiting** and Kero notifies you. Press <kbd>⌘</kbd> <kbd>J</kbd> to jump to it.
+The sidebar names the session after the program running in it, until you name it yourself with <kbd>⌘</kbd> <kbd>R</kbd>.
 
 ## Quit and come back
 
@@ -33,4 +33,4 @@ Press <kbd>⌘</kbd> <kbd>Q</kbd>. Kero asks first if a program is still running
 
 ## Next steps
 
-- [Panes](./panes.md): split a session to run a dev server beside your agent
+- [Panes](./panes.md): split a session to run a dev server beside your editor

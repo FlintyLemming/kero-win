@@ -481,8 +481,8 @@ func (a *App) generalPage(c *ui.Context, pal *palette) {
 			})
 		}
 		settingRow(c, pal, locales.SetSessionName(), locales.SetSessionNameDetail(), func() {
-			segmented(c, "sessionname", &s.SessionName, []string{proto.NameFocused, proto.NameLead, proto.NameFolder},
-				[]string{locales.SetNameFocused(), locales.SetNameLead(), locales.SetNameFolder()})
+			segmented(c, "sessionname", &s.SessionName, []string{proto.NameFocused, proto.NameFolder},
+				[]string{locales.SetNameFocused(), locales.SetNameFolder()})
 		})
 		settingRow(c, pal, locales.SetSidebarRows(), locales.SetSidebarRowsDetail(), func() {
 			segmented(c, "sidebar-rows", &s.SidebarRows, []string{"detailed", "compact"}, []string{locales.SetRowsDetailed(), locales.SetRowsCompact()})
@@ -1058,21 +1058,10 @@ func (a *App) notificationsPage(c *ui.Context, pal *palette) {
 	if !mygo.NotificationsSupported() {
 		note = locales.SetNotifyUnpackaged()
 	}
-	settingsGroup(c, pal, locales.SetNotifyWhen(), note, func() {
-		settingRow(c, pal, locales.SetNotifyWaiting(), locales.SetNotifyWaitingDetail(), func() {
-			toggle(c.Key("nw"), &s.NotifyWaiting, pal)
-		})
-		settingRow(c, pal, locales.SetNotifyDone(), locales.SetNotifyDoneDetail(), func() {
-			toggle(c.Key("nd"), &s.NotifyDone, pal)
-		})
-		settingRow(c, pal, locales.SetNotifyFailed(), locales.SetNotifyFailedDetail(), func() {
-			toggle(c.Key("nf"), &s.NotifyFailed, pal)
-		})
-	})
-	settingsGroup(c, pal, locales.SetHow(), "", func() {
-		settingRow(c, pal, locales.SetPlaySound(), "", func() { toggle(c.Key("ns"), &s.NotifySound, pal) })
-		settingRow(c, pal, locales.SetDockBadge(), locales.SetDockBadgeDetail(), func() { toggle(c.Key("nb"), &s.DockBadge, pal) })
-		settingRow(c, pal, locales.SetDockBounce(), locales.SetDockBounceDetail(), func() { toggle(c.Key("nbo"), &s.BounceDock, pal) })
+	// The notifications are those programs post, which Kero shows as a
+	// terminal does.
+	settingsGroup(c, pal, "", note, func() {
+		settingRow(c, pal, locales.SetPlaySound(), locales.SetPlaySoundDetail(), func() { toggle(c.Key("ns"), &s.NotifySound, pal) })
 	})
 	if button(c, "test-notif", locales.SetTestNotification(), "", false, pal) {
 		n := mygo.NewNotification(mygo.NotificationOptions{Title: "Kero", Body: locales.SetTestNotificationBody(), Silent: !s.NotifySound})

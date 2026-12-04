@@ -134,7 +134,7 @@ func TestFilesTab(t *testing.T) {
 		t.Errorf("the viewer shows %q", got)
 	}
 	if fv.st.ReadOnly {
-		t.Error("the file's text doesn't edit with no agent working")
+		t.Error("the file's text doesn't edit")
 	}
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -417,7 +417,8 @@ func TestIsBinary(t *testing.T) {
 // The viewer's texts edit as VS Code's and Zed's do: a file of Files and
 // the new side of a diff of Changes keep their edits, a dot on the
 // viewer's close button saying so, until Save writes them through kerod,
-// as the file was read and with its line endings, agent working or not.
+// as the file was read and with its line endings, a program running or
+// not.
 // Closing the viewer with edits asks to save them, and a file changed on
 // disk meanwhile asks to overwrite it or discard them.
 func TestViewerEdits(t *testing.T) {
@@ -447,9 +448,9 @@ func TestViewerEdits(t *testing.T) {
 		}
 	}
 
-	// A file of Files, with \r\n line endings, an agent working.
+	// A file of Files, with \r\n line endings, a program running.
 	a.prefs.Side = sideFiles
-	s.Panes[1].Status = proto.Working
+	s.Panes[1].Process = "make"
 	fv := &fileView{pane: "a", path: "/tmp/demo/main.go", rel: "main.go", fetched: time.Now(), stamp: gitStamp(g)}
 	fv.hash = git.Hash([]byte("package main\r\n"))
 	showFileText(fv, "package main\r\n")

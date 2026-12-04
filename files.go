@@ -125,10 +125,6 @@ func (a *App) filesSide(c *ui.Context, pal *palette, s *proto.Session) {
 		fs.open = map[string]bool{}
 	}
 	stamp := gitStamp(p.Git)
-	working := sessionWorking(s)
-	if working {
-		c.After(5 * time.Second)
-	}
 	asking := 0
 	for _, l := range fs.dirs {
 		if l.busy {
@@ -136,11 +132,10 @@ func (a *App) filesSide(c *ui.Context, pal *palette, s *proto.Session) {
 		}
 	}
 	// The folders shown, listed again as the worktree's status changes,
-	// as the tab shows anew, and every few seconds while a program works,
-	// a few at a time.
+	// and as the tab shows anew, a few at a time.
 	list := func(dir string) *dirList {
 		l := fs.dirs[dir]
-		stale := l == nil || !l.busy && (l.stamp != stamp || l.gen != fs.gen || working && time.Since(l.fetched) > 5*time.Second)
+		stale := l == nil || !l.busy && (l.stamp != stamp || l.gen != fs.gen)
 		if stale && asking < 4 && h.cl != nil {
 			asking++
 			l = a.fetchDir(h.cl, dir, p.Git != nil, stamp)
@@ -336,20 +331,16 @@ func (a *App) fetchDir(cl *client.Client, dir string, ignored bool, stamp string
 }
 
 // fileViewer is the viewer of a file of Files: its text, which it reads
-// again as the worktree changes, and every few seconds while a program
-// works, while the user has no edits of it to save.
+// again as the worktree changes, while the user has no edits of it to
+// save.
 func (a *App) fileViewer(c *ui.Context, pal *palette, s *proto.Session, fv *fileView) {
 	h := a.local()
 	stamp := ""
 	if p := withGit(s, s.PaneByID(fv.pane)); p != nil {
 		stamp = gitStamp(p.Git)
 	}
-	working := sessionWorking(s)
-	if working {
-		c.After(3 * time.Second)
-	}
 	editing := fv.st != nil && (fv.st.Buffer.Modified() || fv.edits.saving)
-	if !fv.busy && !editing && h.cl != nil && (fv.fetched.IsZero() || fv.stamp != stamp || working && time.Since(fv.fetched) > 3*time.Second) {
+	if !fv.busy && !editing && h.cl != nil && (fv.fetched.IsZero() || fv.stamp != stamp) {
 		a.loadFile(h.cl, fv, stamp)
 	}
 

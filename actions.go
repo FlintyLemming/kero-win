@@ -36,8 +36,6 @@ func (a *App) run(id string) {
 		a.openProject()
 	case "palette.open":
 		a.openPalette()
-	case "session.attention":
-		a.jumpToAttention()
 	case "session.next":
 		a.selectOffset(1)
 	case "session.previous":
@@ -148,7 +146,6 @@ var actionTitles = map[string]func() string{
 	"project.new":         locales.ActionNewWorkspace,
 	"project.open":        locales.ActionOpenProject,
 	"palette.open":        locales.ActionGoToSession,
-	"session.attention":   locales.ActionJumpToAttention,
 	"session.next":        locales.ActionNextSession,
 	"session.previous":    locales.ActionPreviousSession,
 	"session.rename":      locales.ActionRenameSession,
@@ -234,7 +231,7 @@ func (a *App) menu() *mygo.Menu {
 		kero,
 		{Label: locales.MenuSession(), Submenu: a.items("Session",
 			[]string{"session.new", "session.newHome", "session.newWorktree", "project.new", "project.open"},
-			[]string{"palette.open", "session.attention", "session.next", "session.previous"},
+			[]string{"palette.open", "session.next", "session.previous"},
 			[]string{"session.rename", "pane.restart"},
 			[]string{"pane.close", "session.close"})},
 		// The Edit menu's own items, then finding.

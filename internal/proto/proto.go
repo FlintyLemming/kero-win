@@ -76,46 +76,22 @@ type Notice struct {
 	Body  string `json:"body"`
 }
 
-// Status is what a session is doing, as the sidebar shows it.
+// Status is whether a pane's shell still runs.
 type Status string
 
 const (
-	// Idle: at a prompt, or a program waiting quietly.
+	// Idle: the shell runs, at its prompt or running a program.
 	Idle Status = "idle"
-	// Working: a program is busy, as a build.
-	Working Status = "working"
-	// Waiting: a program needs the user: it asked a question, rang the
-	// bell or posted a notification.
-	Waiting Status = "waiting"
-	// Failed: a program reported it failed and stopped (OSC 7501 error),
-	// until the user looks or types.
-	Failed Status = "error"
 	// Exited: the session's shell ended.
 	Exited Status = "exited"
 )
-
-// Record is a program's report of its status, as OSC 7501 (program
-// status) sends it: one per id, the root's id "".
-type Record struct {
-	ID    string `json:"id,omitempty"`
-	State string `json:"state"`          // idle, working, done, blocked, error
-	Kind  string `json:"kind,omitempty"` // blocked: permission, question, auth
-	// Progress is 0–100, or -1 when unknown.
-	Progress int    `json:"progress"`
-	App      string `json:"app,omitempty"`
-	Title    string `json:"title,omitempty"`
-	Msg      string `json:"msg,omitempty"`
-	Updated  int64  `json:"updated"`
-}
 
 // State is everything the daemon knows, which it sends whole on every
 // change: there are tens of sessions, not thousands.
 type State struct {
 	Projects []Project `json:"projects"`
 	Sessions []Session `json:"sessions"`
-	// Viewed is the session a client shows in a focused window.
-	Viewed  string `json:"viewed,omitempty"`
-	Started int64  `json:"started"` // unix ms, the daemon's start
+	Started  int64     `json:"started"` // unix ms, the daemon's start
 }
 
 // Project groups sessions, usually those of one repository.
@@ -160,22 +136,6 @@ type Pane struct {
 	Shell string `json:"shell,omitempty"`
 
 	Status Status `json:"status"`
-	// Unread: something happened that the user has not seen: the work
-	// ended, the program asked something, or the shell exited.
-	Unread bool `json:"unread,omitempty"`
-	// Message is the last notification's text, while Waiting, or what a
-	// program reported with its status.
-	Message string `json:"message,omitempty"`
-	// Kind is what a program waits for (OSC 7501): permission, question
-	// or auth.
-	Kind string `json:"kind,omitempty"`
-	// Progress is a program's progress, 0–100, or -1 when unknown.
-	Progress int `json:"progress"`
-	// Records are the status reports of the programs (OSC 7501), when
-	// they sent some, by id.
-	Records []Record `json:"records,omitempty"`
-	// Since is when the status last changed (unix ms).
-	Since int64 `json:"since"`
 	// Activity is when the program last wrote (unix ms).
 	Activity int64 `json:"activity"`
 	Created  int64 `json:"created"`
@@ -217,8 +177,9 @@ type GitInfo struct {
 }
 
 // Session is a row of the sidebar: one task, with its terminals, its
-// panes, side by side. Its Pane fields are those of its lead pane, the
-// one that most needs the user (see Lead), so that a session reads as one.
+// panes, side by side. Its Pane fields are those of its lead pane, one
+// whose shell exited, else the focused one (see Lead), so that a session
+// reads as one.
 type Session struct {
 	Pane
 	ID      string `json:"id"` // the session's, not the lead pane's
@@ -282,18 +243,10 @@ func (s *Session) FocusPane() *Pane {
 	return nil
 }
 
-// urgency orders statuses by how much they need the user.
+// urgency orders panes by how much they need the user: one whose shell
+// exited over the rest.
 func urgency(p *Pane) int {
-	switch {
-	case p.Status == Waiting:
-		return 5
-	case p.Status == Failed:
-		return 4
-	case p.Status == Exited && p.Unread:
-		return 3
-	case p.Unread:
-		return 2
-	case p.Status == Working:
+	if p.Status == Exited {
 		return 1
 	}
 	return 0
@@ -349,7 +302,6 @@ const (
 	// NameFocused: the program in the pane the user is in, else the
 	// lead's: a shell alone names nothing its directory doesn't.
 	NameFocused = "focused"
-	NameLead    = "lead"   // the program in the pane that most needs the user
 	NameFolder  = "folder" // the first pane's directory, whatever runs
 )
 
@@ -367,7 +319,6 @@ func (s *Session) DisplayName(from string) string {
 			p = &s.Panes[0]
 		}
 		p = &Pane{Dir: p.Dir}
-	case NameLead:
 	default:
 		if f := s.FocusPane(); f != nil && f.Process != "" {
 			p = f
@@ -399,13 +350,6 @@ func CleanTitle(t string) string {
 		t = strings.TrimSpace(t[size:])
 	}
 	return t
-}
-
-// TitleBusy reports whether a title shows a spinner, as some programs'
-// titles do while they work: a braille pattern, or a spinner's star.
-func TitleBusy(t string) bool {
-	r, _ := firstRune(strings.TrimSpace(t))
-	return r > 0x2800 && r <= 0x28FF || strings.ContainsRune("◐◓◑◒", r)
 }
 
 func firstRune(s string) (rune, int) {
@@ -615,6 +559,8 @@ type (
 		Project string `json:"project,omitempty"`
 		Index   int    `json:"index"` // within the project; -1 last
 	}
+	// ViewParams name the session the user looks at, whose worktrees'
+	// git status the engine brings up to date.
 	ViewParams struct {
 		ID string `json:"id"` // "" when no window shows a session
 	}
@@ -655,7 +601,7 @@ type (
 	GitChanges struct {
 		Root string `json:"root"`
 		// BaseName is what the base is to show: "HEAD", or the default
-		// branch's name for "branch"; "" for a turn.
+		// branch's name for "branch".
 		BaseName string    `json:"baseName,omitempty"`
 		Files    []GitFile `json:"files"`
 	}

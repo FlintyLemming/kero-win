@@ -23,7 +23,7 @@ type Settings struct {
 	// General
 	NewSessionDir     string `json:"newSessionDir"`     // "current", "project", "home" or "custom", NewSessionPath
 	NewSessionPath    string `json:"newSessionPath"`    // the folder new sessions start in when NewSessionDir is "custom", as ~/… or absolute
-	SessionName       string `json:"sessionName"`       // what names an unnamed session: proto.NameFocused, NameLead or NameFolder
+	SessionName       string `json:"sessionName"`       // what names an unnamed session: proto.NameFocused or NameFolder
 	SidebarRows       string `json:"sidebarRows"`       // "detailed", two lines a session, or "compact", one
 	SidebarCount      bool   `json:"sidebarCount"`      // a project's header shows how many sessions it holds
 	TopTabs           bool   `json:"topTabs"`           // projects only in the sidebar, and the active project's sessions as tabs along the top
@@ -73,13 +73,8 @@ type Settings struct {
 	Env        []string `json:"env"`   // "KEY=value", added to every pane's
 	Scrollback int      `json:"scrollback"`
 
-	// Notifications
-	NotifyWaiting bool `json:"notifyWaiting"` // a session needs you
-	NotifyDone    bool `json:"notifyDone"`    // a program reported it finished
-	NotifyFailed  bool `json:"notifyFailed"`  // a program reported it failed
-	NotifySound   bool `json:"notifySound"`
-	DockBadge     bool `json:"dockBadge"`
-	BounceDock    bool `json:"bounceDock"`
+	// Notifications: those programs send.
+	NotifySound bool `json:"notifySound"`
 
 	// Git
 	GitStatus  bool   `json:"gitStatus"`  // each pane's branch and changes, which kerod follows
@@ -128,10 +123,6 @@ func Default() Settings {
 		ScrollPrecision: 1,
 		ScrollDiscrete:  3,
 		Scrollback:      4,
-		NotifyWaiting:   true,
-		NotifyDone:      true,
-		NotifyFailed:    true,
-		DockBadge:       true,
 		GitStatus:       true,
 		DiffLayout:      "auto",
 		WorktreeBase:    "default",
@@ -160,8 +151,8 @@ var AppIcons = []string{"dock-and-menubar", "dock", "menubar"}
 var PaddingColors = []string{"background", "extend", "extend-always"}
 
 // KeepAwakeModes are when Kero keeps the computer from sleeping: never,
-// as long as it runs, or while a program on this machine works.
-var KeepAwakeModes = []string{"off", "on", "working"}
+// or as long as it runs.
+var KeepAwakeModes = []string{"off", "on"}
 
 // KeroThemes are kero's themes: the wash each shows under the window's
 // cards, and its name in the configuration.
@@ -395,6 +386,8 @@ func (s *Settings) normalize() {
 	if s.NewSessionDir == "custom" && !IsFolderPath(s.NewSessionPath) {
 		s.NewSessionDir = d.NewSessionDir
 	}
+	oneOf(&s.SessionName, d.SessionName, proto.NameFocused, proto.NameFolder)
+	oneOf(&s.KeepAwake, d.KeepAwake, KeepAwakeModes...)
 	oneOf(&s.SidebarRows, d.SidebarRows, "detailed", "compact")
 	oneOf(&s.Appearance, d.Appearance, "system", "light", "dark")
 	oneOf(&s.Language, d.Language, append([]string{"system"}, Languages...)...)

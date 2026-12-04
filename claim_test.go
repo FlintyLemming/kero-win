@@ -113,7 +113,7 @@ func TestShownPanes(t *testing.T) {
 
 // The selected session isn't watched once the window loses the keyboard,
 // even where the app never hears it stopped being active, as on Windows:
-// its agent finishing there still tells.
+// a notification its program posts there still shows.
 func TestWatchingNeedsFocus(t *testing.T) {
 	a := testApp(t)
 	a.selected = "s1"

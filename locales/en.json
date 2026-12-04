@@ -8,7 +8,6 @@
   "actionNewWorkspace": "New Workspace…",
   "actionOpenProject": "Open Workspace…",
   "actionGoToSession": "Go to Session…",
-  "actionJumpToAttention": "Jump to Session Needing You",
   "actionNextSession": "Next Session",
   "actionPreviousSession": "Previous Session",
   "actionRenameSession": "Rename Session",
@@ -77,12 +76,6 @@
       }
     }
   },
-  "toastNothingNeedsYou": "Nothing needs you",
-  "notifyNeedsYouTitle": "{name} needs you",
-  "notifyWaitingBody": "Waiting for your answer",
-  "notifyFailedTitle": "{name} failed",
-  "notifyFailedBody": "{pane} stopped with an error",
-  "notifyDoneTitle": "{name} is done",
   "openProjectTitle": "Open Workspace",
   "openProjectMessage": "Choose a folder: its sessions are grouped under its name.",
   "newSessionFolderTitle": "New Sessions Start In",
@@ -141,98 +134,27 @@
   "sidebarMoveDown": "Move Down",
   "sidebarMoveToTop": "Move to Top",
   "sidebarMoveToBottom": "Move to Bottom",
-  "sidebarNeedsYou": "{count} needs you",
-  "@sidebarNeedsYou": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "newSessionIn": "New Session in {project}",
   "sessionRename": "Rename",
-  "sessionMarkRead": "Mark as Read",
   "sessionMoveToProject": "Move to Workspace",
   "sessionCopyId": "Copy Session ID",
   "sessionCopyDirectory": "Copy Directory",
   "sessionRevealIn": "Reveal in {app}",
   "settingsTitle": "Settings",
-  "footerNeedsYou": "{count, plural, one {# session needs you} other {# sessions need you}}",
-  "@footerNeedsYou": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "footerWorking": "{count, plural, one {# session working} other {# sessions working}}",
-  "@footerWorking": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "footerDone": "{count, plural, one {# session done, unseen} other {# sessions done, unseen}}",
-  "@footerDone": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "footerGoToIt": "Go to it",
   "statusConnecting": "Starting…",
   "statusConnectingLabel": "Starting",
   "statusDisconnected": "Disconnected",
-  "statusWorking": "Working",
-  "statusNeedsYou": "Needs you",
   "statusExited": "Exited",
-  "statusFailed": "Failed",
-  "statusDone": "Done",
   "connCantStart": "Couldn’t start the sessions",
   "connInUse": "Another Kero is running the sessions in {dir}. Quit it, then try again.",
   "connNotReady": "The sessions haven’t started",
   "emptyTitle": "Start a session",
-  "emptyDetail": "The sidebar shows which sessions are working, which need you and which are done.",
+  "emptyDetail": "The sidebar lists your sessions by workspace, each a terminal with its panes side by side.",
   "paletteSettingsPage": "Settings: {page}",
   "paletteLabel": "Go to Session",
   "palettePlaceholder": "Go to session or run a command…",
   "paletteNoMatches": "No matches",
   "paletteCommands": "Commands",
-  "agoNow": "now",
-  "agoMinutes": "{n}m",
-  "@agoMinutes": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
-  "agoHours": "{n}h",
-  "@agoHours": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
-  "agoDays": "{n}d",
-  "@agoDays": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
-  "agoWeeks": "{n}w",
-  "@agoWeeks": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
   "paneSplitLeft": "Split Left",
   "paneSplitUp": "Split Up",
   "paneSwap": "Swap Panes",
@@ -241,9 +163,6 @@
   "paneClose": "Close Pane",
   "sidebarShowPanes": "Show Panes",
   "sidebarHidePanes": "Hide Panes",
-  "paneNeedsPermission": "Needs your permission",
-  "paneHasQuestion": "Has a question",
-  "paneNeedsSignIn": "Needs you to sign in",
   "paneExited": "Exited {code}",
   "@paneExited": {
     "placeholders": {
@@ -301,12 +220,11 @@
   "setNewSessionFolderDetail": "Sessions start in your home when the folder is gone.",
   "setChooseFolder": "Choose…",
   "setSessionName": "Name sessions after",
-  "setSessionNameDetail": "Until you name one. With Pane You’re In, a pane running only its shell defers to the pane that needs you most.",
+  "setSessionNameDetail": "Until you name one: by the program or folder of the pane you’re in, or by the folder the session started in.",
   "setNameFocused": "Pane You’re In",
-  "setNameLead": "Pane That Needs You",
   "setNameFolder": "Folder",
   "setSidebarRows": "Sidebar rows",
-  "setSidebarRowsDetail": "Detailed rows add a line under each session’s name: its status message, else its branch and changes.",
+  "setSidebarRowsDetail": "Detailed rows add a line under each session’s name: its branch and changes, else its folder.",
   "setRowsDetailed": "Detailed",
   "setRowsCompact": "Compact",
   "setSidebarCount": "Session count",
@@ -328,8 +246,7 @@
   "awakeTitle": "Keep computer awake",
   "awakeOff": "Off",
   "awakeOn": "Always",
-  "awakeWorking": "While working",
-  "awakeDetail": "Kero keeps this computer from sleeping as long as it runs, or while a session on it is working. Closing a Mac’s lid still puts it to sleep.",
+  "awakeDetail": "Kero keeps this computer from sleeping as long as it runs. Closing a Mac’s lid still puts it to sleep.",
   "trayOpen": "Open {app}",
   "setVersionNoUpdate": " · this copy can’t update itself",
   "setVersionNotChecked": " · not checked yet",
@@ -431,19 +348,8 @@
   "setEnvironment": "Environment",
   "setEnvironmentDetail": "Added to every pane’s, over what kero sets (TERM, COLORTERM…).",
   "setNotifyUnpackaged": "This build can’t post notifications: macOS shows those of packaged apps only.",
-  "setNotifyWhen": "Notify me when",
-  "setNotifyWaiting": "A session needs me",
-  "setNotifyWaitingDetail": "A program asks something, rings the bell, or reports it is blocked.",
-  "setNotifyDone": "A program reports it’s done",
-  "setNotifyDoneDetail": "While you look at another session, or another app.",
-  "setNotifyFailed": "A program fails",
-  "setNotifyFailedDetail": "One that reports an error (OSC 7501).",
-  "setHow": "How",
   "setPlaySound": "Play a sound",
-  "setDockBadge": "Badge the Dock icon",
-  "setDockBadgeDetail": "With the number of sessions that need you.",
-  "setDockBounce": "Bounce the Dock icon",
-  "setDockBounceDetail": "Once, when a session comes to need you.",
+  "setPlaySoundDetail": "With the notifications programs post (OSC 9, 777 and 99), which show while you aren’t looking at their session.",
   "setTestNotification": "Send a Test Notification",
   "setTestNotificationBody": "Notifications work.",
   "setNotifyError": "Couldn’t notify: {error}",

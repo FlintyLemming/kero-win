@@ -80,7 +80,7 @@ func TestCommandTellsExit(t *testing.T) {
 				buf := make([]byte, 4096)
 				for {
 					n, err := proc.Read(buf)
-					o.scan(buf[:n], func(b []byte) { got <- string(b) }, func() {})
+					o.scan(buf[:n], func(b []byte) { got <- string(b) })
 					if err != nil {
 						return
 					}

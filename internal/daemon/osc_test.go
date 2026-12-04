@@ -1,63 +1,24 @@
 package daemon
 
 import (
-	"encoding/base64"
 	"strings"
 	"testing"
-	"time"
-
-	"kero/internal/proto"
 )
 
+// The scanner keeps only the shell's prompt marks (OSC 133), whole however
+// the output is split; programs' status reports (OSC 7501) and the rest
+// pass by.
 func TestScannerAcrossReads(t *testing.T) {
-	msg := base64.StdEncoding.EncodeToString([]byte("Installing updates"))
-	stream := "hello \x1b]0;title\x07 \x1b]7501;state=working:app=brew:msg=" + msg + "\x1b\\ world \x1b]133;A\x07 \x1b]9;4;1;40\x07 \x1bc"
+	stream := "hello \x1b]0;title\x07 \x1b]7501;state=working:app=brew\x1b\\ world \x1b]133;A\x07 \x1b]9;4;1;40\x07 \x1bc \x1b]133;D;2\x1b\\"
 	var got []string
 	var o oscScanner
 	// Byte at a time: sequences split anywhere still come whole.
 	for i := range len(stream) {
-		o.scan([]byte{stream[i]}, func(b []byte) { got = append(got, string(b)) }, func() { got = append(got, "RIS") })
+		o.scan([]byte{stream[i]}, func(b []byte) { got = append(got, string(b)) })
 	}
-	want := []string{"7501;state=working:app=brew:msg=" + msg, "133;A", "RIS"}
+	want := []string{"133;A", "133;D;2"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("got %q, want %q", got, want)
-	}
-}
-
-func TestParseStatus(t *testing.T) {
-	b64 := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
-	r, ok := parseStatus("state=blocked:kind=permission:app=terraform:msg=" + b64("Apply 3 to add?") + ":progress=10")
-	if !ok || r.rec.State != "blocked" || r.rec.Kind != "permission" || r.rec.App != "terraform" || r.rec.Msg != "Apply 3 to add?" || r.rec.Progress != 10 {
-		t.Fatalf("blocked report: %+v %v", r.rec, ok)
-	}
-	if r, ok := parseStatus("?"); !ok || !r.query {
-		t.Fatal("query not recognized")
-	}
-	for _, bad := range []string{
-		"kind=question",                                 // no state
-		"state=sleeping",                                // unknown state
-		"state=done:msg=" + b64("a\nb"),                 // a control character
-		"state=done:msg=!!!",                            // malformed pair, then no msg: fine…
-		"state=working:id=a/" + strings.Repeat("x", 40), // segment too long
-	} {
-		_, ok := parseStatus(bad)
-		if bad == "state=done:msg=!!!" {
-			if !ok {
-				t.Errorf("%q: a malformed pair is skipped, the report kept", bad)
-			}
-			continue
-		}
-		if ok {
-			t.Errorf("%q accepted", bad)
-		}
-	}
-	// Progress only means something while working or blocked.
-	if r, _ := parseStatus("state=done:progress=50"); r.rec.Progress != -1 {
-		t.Errorf("progress on done: %d", r.rec.Progress)
-	}
-	// Bidi overrides are dropped from messages shown outside the grid.
-	if r, _ := parseStatus("state=done:msg=" + b64("ok‮gnp.exe")); r.rec.Msg != "okgnp.exe" {
-		t.Errorf("bidi not neutralized: %q", r.rec.Msg)
 	}
 }
 
@@ -72,33 +33,5 @@ func TestCommandExit(t *testing.T) {
 	s.output([]byte("out\r\n\x1b]133;D;3\x07\x1b]133;D;0\x1b\\"))
 	if s.info.CommandExit == nil || *s.info.CommandExit != 3 {
 		t.Fatalf("CommandExit = %v, want 3", s.info.CommandExit)
-	}
-}
-
-// A full reset forgets the programs' reports.
-func TestFullResetClearsRecords(t *testing.T) {
-	s := testPane(t)
-	s.output([]byte("\x1b]7501;state=working:id=build\x1b\\"))
-	if s.info.Status != proto.Working {
-		t.Fatalf("status %s, want working", s.info.Status)
-	}
-	s.output([]byte("\x1bc"))
-	if len(s.info.Records) != 0 || s.info.Status != proto.Idle || s.reported {
-		t.Fatalf("after RIS: records %v, status %s, reported %v", s.info.Records, s.info.Status, s.reported)
-	}
-}
-
-// Progress (OSC 9;4) is no work of itself, as Neovim's for its language
-// servers.
-func TestProgressIsNoWork(t *testing.T) {
-	s := testPane(t)
-	now := time.Now()
-	s.output([]byte("\x1b[?1049h\x1b]9;4;1;40\x1b\\"))
-	if st := s.status(now); st != proto.Idle || len(s.info.Records) != 0 {
-		t.Fatalf("a program's progress: status %s, records %v", st, s.info.Records)
-	}
-	s.output([]byte("\x1b[?1049l\x1b]9;4;3\x07"))
-	if st := s.status(now); st != proto.Idle {
-		t.Fatalf("a command's progress: status %s", st)
 	}
 }

@@ -191,10 +191,9 @@ func (d *Daemon) restore() {
 // scrollback, in its directory, running its project's default command,
 // projectCmd, when it takes it.
 func (d *Daemon) restorePane(sid string, sp savedPane, when, projectCmd string) *pane {
-	now := time.Now().UnixMilli()
 	takes, command := restoreCommand(sp, projectCmd)
 	info := proto.Pane{
-		ID: sp.ID, Dir: sp.Dir, Shell: resolveShell(sp.Shell).name, Command: sp.Command, Status: proto.Idle, Since: now,
+		ID: sp.ID, Dir: sp.Dir, Shell: resolveShell(sp.Shell).name, Command: sp.Command, Status: proto.Idle,
 		Created: sp.Created, Cols: sp.Cols, Rows: sp.Rows, Restored: true,
 	}
 	if command != nil {

@@ -51,7 +51,6 @@ type Daemon struct {
 	panes      map[string]*pane
 	subs       map[*controlConn]struct{} // the app's, which follow the state
 
-	viewed atomic.Pointer[string]
 	// theme is the colors of the client that last told them, which the
 	// panes answer programs' questions about the colors with.
 	theme    atomic.Pointer[terminal.Theme]
@@ -108,8 +107,6 @@ func Start() (*Daemon, error) {
 		quit:     make(chan struct{}),
 	}
 	d.git = newGitFollow(d)
-	empty := ""
-	d.viewed.Store(&empty)
 	lg.Print("--- run ---")
 	// The marker stays while the engine runs, and after a run that never
 	// closed, as when the app crashed. Only the engine holding the lock
@@ -195,8 +192,6 @@ func (d *Daemon) writeZshenv() {
 		}
 	}
 }
-
-func (d *Daemon) viewedID() string { return *d.viewed.Load() }
 
 // changed asks for the state to go to the subscribers, and to disk.
 func (d *Daemon) changed() {

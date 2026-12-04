@@ -36,7 +36,6 @@ func (d *Daemon) stateLocked() proto.State {
 	st := proto.State{
 		Projects: slices.Clone(d.projects),
 		Sessions: make([]proto.Session, 0, len(d.sessions)),
-		Viewed:   d.viewedID(),
 		Started:  d.started.UnixMilli(),
 	}
 	for _, s := range d.sessions {
@@ -62,7 +61,6 @@ func (d *Daemon) sessionInfo(s *session) proto.Session {
 		p.mu.Lock()
 		pi := p.info
 		pi.Command = slices.Clone(pi.Command)
-		pi.Records = slices.Clone(pi.Records)
 		p.mu.Unlock()
 		info.Panes = append(info.Panes, pi)
 	}
@@ -182,7 +180,7 @@ func (d *Daemon) cleanDir(dir string) (string, error) {
 func (d *Daemon) startPane(sid string, p proto.CreateParams, dir string) (*pane, error) {
 	now := time.Now().UnixMilli()
 	info := proto.Pane{
-		ID: newID(), Dir: dir, Command: p.Command, Status: proto.Idle, Since: now, Created: now,
+		ID: newID(), Dir: dir, Command: p.Command, Status: proto.Idle, Created: now,
 		Cols: p.Cols, Rows: p.Rows, Shell: resolveShell(p.Shell).name,
 	}
 	pn, err := newPane(d, sid, info)

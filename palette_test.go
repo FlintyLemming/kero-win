@@ -56,19 +56,21 @@ func TestPaletteKeepAwake(t *testing.T) {
 	}
 	a.openPalette()
 	tt.Frame()
-	tt.Type("while working")
+	tt.Type("awake always")
 	tt.Frame()
-	if !tt.HasText(title(awakeWorking)) {
-		t.Errorf("no %q found; texts %q", title(awakeWorking), tt.Texts())
+	if !tt.HasText(title(awakeOn)) {
+		t.Errorf("no %q found; texts %q", title(awakeOn), tt.Texts())
 	}
 	if offers(awakeOff) != nil {
 		t.Error("the palette offers the mode it is in")
 	}
-	offers(awakeWorking).run()
-	if a.set.KeepAwake != awakeWorking {
-		t.Errorf("the mode is %q, want %q", a.set.KeepAwake, awakeWorking)
+	// The computer sleeps again as the test ends.
+	t.Cleanup(func() { a.awake.hold(false) })
+	offers(awakeOn).run()
+	if a.set.KeepAwake != awakeOn {
+		t.Errorf("the mode is %q, want %q", a.set.KeepAwake, awakeOn)
 	}
-	if offers(awakeWorking) != nil || offers(awakeOff) == nil {
+	if offers(awakeOn) != nil || offers(awakeOff) == nil {
 		t.Error("the palette's modes did not follow the choice")
 	}
 }

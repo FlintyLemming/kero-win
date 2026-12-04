@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"image"
 	"testing"
 	"time"
 
@@ -21,7 +23,7 @@ func topTabsTestApp(t *testing.T) *App {
 			{ID: "p2", Name: "Beta", Dir: "/code/beta"},
 		},
 		Sessions: []proto.Session{
-			{ID: "s1", Project: "p1", Name: "one", Pane: proto.Pane{ID: "a", Process: "zsh", Dir: "/code/alpha", Status: proto.Working}, Panes: []proto.Pane{{ID: "a", Process: "zsh", Dir: "/code/alpha", Status: proto.Working}}},
+			{ID: "s1", Project: "p1", Name: "one", Pane: proto.Pane{ID: "a", Process: "zsh", Dir: "/code/alpha"}, Panes: []proto.Pane{{ID: "a", Process: "zsh", Dir: "/code/alpha"}}},
 			{ID: "s2", Project: "p1", Name: "two", Pane: proto.Pane{ID: "b", Process: "zsh", Dir: "/code/alpha"}, Panes: []proto.Pane{{ID: "b", Process: "zsh", Dir: "/code/alpha"}}},
 			{ID: "s3", Project: "p2", Name: "three", Pane: proto.Pane{ID: "c", Process: "zsh", Dir: "/code/beta"}, Panes: []proto.Pane{{ID: "c", Process: "zsh", Dir: "/code/beta"}}},
 			{ID: "s4", Project: "p2", Name: "four", Pane: proto.Pane{ID: "d", Process: "zsh", Dir: "/code/beta"}, Panes: []proto.Pane{{ID: "d", Process: "zsh", Dir: "/code/beta"}}},
@@ -136,6 +138,67 @@ func TestTopTabsLayoutAndProjectSwitching(t *testing.T) {
 	tt.Frame()
 	if a.selected != "s4" {
 		t.Fatalf("Cmd+2 selected %q, want Beta's remembered s4", a.selected)
+	}
+}
+
+// A workspace's row ends in no status, as a session's tab shows none but
+// for a shell that exited: nothing while its sessions run programs, sit at
+// their prompts or exited. Its close button takes that place while the row
+// is hovered.
+func TestTopTabsProjectNoStatus(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(fmt.Sprintf("dark=%t", dark), func(t *testing.T) {
+			a := topTabsTestApp(t)
+			tt := ui.NewTester(a.view, 1100, 640)
+			tt.SetDark(dark)
+			tt.Frame()
+			// The place at the end of a workspace's row, which its close
+			// button takes while the row is hovered.
+			slot := func(name string) image.Rectangle {
+				t.Helper()
+				row, ok := tt.Find(name)
+				if !ok {
+					t.Fatalf("no workspace %q; texts %q", name, tt.Texts())
+				}
+				tt.Move(row.X+row.W/2, row.Y+row.H/2)
+				tt.Frame()
+				b, ok := tt.Find(locales.SidebarCloseProject())
+				if !ok {
+					t.Fatalf("hovering %s showed no close button", name)
+				}
+				tt.Move(1000, 600)
+				tt.Advance(time.Second)
+				tt.Frame()
+				return image.Rect(int(b.X), int(b.Y), int(b.X+b.W), int(b.Y+b.H))
+			}
+			// blank tells a place shows nothing: one color throughout.
+			blank := func(r image.Rectangle) bool {
+				img := tt.Image()
+				first := img.RGBAAt(r.Min.X, r.Min.Y)
+				for y := r.Min.Y; y < r.Max.Y; y++ {
+					for x := r.Min.X; x < r.Max.X; x++ {
+						if img.RGBAAt(x, y) != first {
+							return false
+						}
+					}
+				}
+				return true
+			}
+			alpha, beta := slot("Alpha"), slot("Beta")
+			shot(t, tt, fmt.Sprintf("project-status-dark=%t", dark))
+			for _, st := range []proto.Status{proto.Idle, proto.Exited} {
+				for i := range a.st.Sessions {
+					a.st.Sessions[i].Status = st
+				}
+				tt.Frame()
+				if !blank(alpha) {
+					t.Errorf("the workspace shown, its sessions %s, shows a status", st)
+				}
+				if !blank(beta) {
+					t.Errorf("a workspace whose sessions are %s shows a status", st)
+				}
+			}
+		})
 	}
 }
 
@@ -382,7 +445,6 @@ func TestTopTabsMiddleClickClose(t *testing.T) {
 	// Middle-clicking a busy tab when ConfirmClose is enabled opens confirmation.
 	a.set.ConfirmClose = true
 	a.st.Sessions[0].Process = "vim"
-	a.st.Sessions[0].Status = proto.Working
 	tt.Frame()
 	tab1, ok1 = tt.Find("one")
 	if !ok1 {

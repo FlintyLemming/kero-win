@@ -47,9 +47,8 @@ type repoStatus struct {
 }
 
 const (
-	gitTimeout     = 3 * time.Second  // a refresh's git status
-	gitWorkingStep = 4 * time.Second  // between refreshes while a program works there
-	gitIdleStep    = 30 * time.Second // between refreshes otherwise
+	gitTimeout = 3 * time.Second  // a refresh's git status
+	gitStep    = 30 * time.Second // between refreshes
 )
 
 func newGitFollow(d *Daemon) *gitFollow {
@@ -90,9 +89,8 @@ func (g *gitFollow) loop() {
 func (g *gitFollow) look(now time.Time) {
 	on := settings.Load().GitStatus
 	type paneDir struct {
-		p       *pane
-		dir     string
-		working bool
+		p   *pane
+		dir string
 	}
 	g.d.mu.Lock()
 	panes := make([]paneDir, 0, len(g.d.panes))
@@ -105,7 +103,6 @@ func (g *gitFollow) look(now time.Time) {
 		p.mu.Lock()
 		if !p.closed && p.info.Status != proto.Exited {
 			panes[i].dir = p.info.WorkDir()
-			panes[i].working = p.info.Status == proto.Working
 		}
 		p.mu.Unlock()
 	}
@@ -117,7 +114,7 @@ func (g *gitFollow) look(now time.Time) {
 
 	// Each pane's worktree, and what each worktree has of the panes.
 	roots := map[*pane]string{}
-	type use struct{ working, poked bool }
+	type use struct{ poked bool }
 	uses := map[string]*use{}
 	if on {
 		for _, pd := range panes {
@@ -139,7 +136,6 @@ func (g *gitFollow) look(now time.Time) {
 				}
 				g.mu.Unlock()
 			}
-			u.working = u.working || pd.working
 			u.poked = u.poked || poked[pd.dir]
 		}
 	}
@@ -163,8 +159,7 @@ func (g *gitFollow) look(now time.Time) {
 			branch = rs.info.Branch
 		}
 		stamp := rs.repo.Stamp(branch)
-		due := rs.info == nil || u.poked || stamp != rs.stamp ||
-			u.working && now.Sub(rs.at) >= gitWorkingStep || now.Sub(rs.at) >= gitIdleStep
+		due := rs.info == nil || u.poked || stamp != rs.stamp || now.Sub(rs.at) >= gitStep
 		if !due || rs.slow >= 2 && !u.poked {
 			continue
 		}

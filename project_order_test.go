@@ -64,9 +64,9 @@ func orderApp(t *testing.T) (*App, chan proto.MoveProjectParams) {
 			{ID: "p3", Name: "gamma", Dir: "/tmp/gamma"},
 		},
 		Sessions: []proto.Session{
-			{ID: "s1", Project: "p1", Name: "api", Panes: []proto.Pane{{ID: "a", Shell: "zsh", Dir: "/tmp/alpha", Status: proto.Idle, Progress: -1}}, Focus: "a"},
-			{ID: "s2", Project: "p2", Name: "web", Panes: []proto.Pane{{ID: "b", Shell: "zsh", Dir: "/tmp/beta", Status: proto.Idle, Progress: -1}}, Focus: "b"},
-			{ID: "s3", Project: "p3", Name: "docs", Panes: []proto.Pane{{ID: "c", Shell: "zsh", Dir: "/tmp/gamma", Status: proto.Idle, Progress: -1}}, Focus: "c"},
+			{ID: "s1", Project: "p1", Name: "api", Panes: []proto.Pane{{ID: "a", Shell: "zsh", Dir: "/tmp/alpha", Status: proto.Idle}}, Focus: "a"},
+			{ID: "s2", Project: "p2", Name: "web", Panes: []proto.Pane{{ID: "b", Shell: "zsh", Dir: "/tmp/beta", Status: proto.Idle}}, Focus: "b"},
+			{ID: "s3", Project: "p3", Name: "docs", Panes: []proto.Pane{{ID: "c", Shell: "zsh", Dir: "/tmp/gamma", Status: proto.Idle}}, Focus: "c"},
 		},
 	}
 	a.selected = "s1"
@@ -241,9 +241,9 @@ func TestProjectMenuDefaultCommand(t *testing.T) {
 			{ID: "p2", Name: "beta", Dir: "/tmp/beta"},
 		},
 		Sessions: []proto.Session{
-			{ID: "s1", Project: "p1", Name: "api", Panes: []proto.Pane{{ID: "a", Shell: "zsh", Dir: "/tmp/alpha", Status: proto.Idle, Progress: -1}}, Focus: "a"},
-			{ID: "s2", Project: "p2", Name: "web", Panes: []proto.Pane{{ID: "b", Shell: "zsh", Dir: "/tmp/beta", Status: proto.Idle, Progress: -1}}, Focus: "b"},
-			{ID: "s3", Project: "", Name: "loose", Panes: []proto.Pane{{ID: "c", Shell: "zsh", Dir: "/tmp", Status: proto.Idle, Progress: -1}}, Focus: "c"},
+			{ID: "s1", Project: "p1", Name: "api", Panes: []proto.Pane{{ID: "a", Shell: "zsh", Dir: "/tmp/alpha", Status: proto.Idle}}, Focus: "a"},
+			{ID: "s2", Project: "p2", Name: "web", Panes: []proto.Pane{{ID: "b", Shell: "zsh", Dir: "/tmp/beta", Status: proto.Idle}}, Focus: "b"},
+			{ID: "s3", Project: "", Name: "loose", Panes: []proto.Pane{{ID: "c", Shell: "zsh", Dir: "/tmp", Status: proto.Idle}}, Focus: "c"},
 		},
 	}
 	a.selected = "s1"
@@ -364,9 +364,9 @@ func TestProjectMenuDefaultShell(t *testing.T) {
 			{ID: "p2", Name: "beta", Dir: "/tmp/beta"},
 		},
 		Sessions: []proto.Session{
-			{ID: "s1", Project: "p1", Name: "api", Panes: []proto.Pane{{ID: "a", Shell: "pwsh", Dir: "/tmp/alpha", Status: proto.Idle, Progress: -1}}, Focus: "a"},
-			{ID: "s2", Project: "p2", Name: "web", Panes: []proto.Pane{{ID: "b", Shell: "pwsh", Dir: "/tmp/beta", Status: proto.Idle, Progress: -1}}, Focus: "b"},
-			{ID: "s3", Project: "", Name: "loose", Panes: []proto.Pane{{ID: "c", Shell: "pwsh", Dir: "/tmp", Status: proto.Idle, Progress: -1}}, Focus: "c"},
+			{ID: "s1", Project: "p1", Name: "api", Panes: []proto.Pane{{ID: "a", Shell: "pwsh", Dir: "/tmp/alpha", Status: proto.Idle}}, Focus: "a"},
+			{ID: "s2", Project: "p2", Name: "web", Panes: []proto.Pane{{ID: "b", Shell: "pwsh", Dir: "/tmp/beta", Status: proto.Idle}}, Focus: "b"},
+			{ID: "s3", Project: "", Name: "loose", Panes: []proto.Pane{{ID: "c", Shell: "pwsh", Dir: "/tmp", Status: proto.Idle}}, Focus: "c"},
 		},
 	}
 	a.selected = "s1"

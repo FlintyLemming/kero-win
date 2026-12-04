@@ -146,8 +146,8 @@ func TestPasteImageAsPath(t *testing.T) {
 	}
 }
 
-// With the program taking bracketed pastes, as agents do, the path comes
-// as a paste, which they take for a file dropped.
+// With the program taking bracketed pastes, the path comes as a paste,
+// which such a program takes for a file dropped.
 func TestPasteImageBracketed(t *testing.T) {
 	a, sink, dir := pasteApp(t)
 	a.terms["a"].term.Feed([]byte("\x1b[?2004h"))
@@ -503,7 +503,7 @@ func TestPasteImageSaysWhyNot(t *testing.T) {
 		want string
 	}{
 		{"a clipboard that could not be read", transfer.Data{}, "Couldn’t read the clipboard"},
-		{"a type no agent takes", transfer.New(transfer.NewItem(transfer.Bytes("image/avif", []byte("AVIF")))),
+		{"a type programs don't take", transfer.New(transfer.NewItem(transfer.Bytes("image/avif", []byte("AVIF")))),
 			"AVIF isn’t supported. Copy it as PNG or JPEG"},
 		{"an image that fails to read", transfer.New(transfer.NewItem(
 			transfer.Lazy(transfer.PNG, func() ([]byte, error) { return nil, errors.New("gone") }))), "gone"},

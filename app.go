@@ -110,9 +110,8 @@ type App struct {
 		ratio          float64 // where the pointer puts it, past its bounds
 	}
 
-	active   bool
-	focused  bool
-	statuses map[string]proto.Status // as last seen, for notifications
+	active  bool
+	focused bool
 
 	renaming        string
 	renamingProject string
@@ -175,7 +174,7 @@ type confirmation struct {
 }
 
 func newApp() *App {
-	a := &App{terms: map[string]*termEntry{}, statuses: map[string]proto.Status{}, active: true, focused: true,
+	a := &App{terms: map[string]*termEntry{}, active: true, focused: true,
 		refs: map[string]*ui.Handle{}, focus: map[string]string{}, arrived: map[string]bool{}, projectSession: map[string]string{}}
 	a.loadPrefs()
 	a.loadBackup()
@@ -286,7 +285,6 @@ func (a *App) setState(st proto.State) {
 	} else if first {
 		a.selectSession(a.selected)
 	}
-	a.notify(first)
 	a.updateTitle()
 }
 
@@ -305,54 +303,6 @@ func (a *App) showNotification(id, title, body string) {
 		n.Close()
 	})
 	go n.Show()
-}
-
-// notify tells about sessions that came to need the user, or finished,
-// while the user was elsewhere: a notification, and the Dock's badge.
-func (a *App) notify(first bool) {
-	waiting := 0
-	for i := range a.st.Sessions {
-		s := &a.st.Sessions[i]
-		prev, seen := a.statuses[s.ID]
-		a.statuses[s.ID] = s.Status
-		if s.Status == proto.Waiting {
-			waiting++
-		}
-		if first || !seen || prev == s.Status || a.watching(s.ID) {
-			continue
-		}
-		var title, body string
-		switch {
-		case s.Status == proto.Waiting && a.set.NotifyWaiting:
-			title, body = locales.NotifyNeedsYouTitle(s.DisplayName(a.set.SessionName)), s.Message
-			if body == "" {
-				body = locales.NotifyWaitingBody()
-			}
-		case s.Status == proto.Failed && a.set.NotifyFailed:
-			title, body = locales.NotifyFailedTitle(s.DisplayName(a.set.SessionName)), s.Message
-			if body == "" {
-				body = locales.NotifyFailedBody(s.PaneName())
-			}
-		case s.Status == proto.Idle && prev == proto.Working && s.Unread && a.set.NotifyDone && s.Message != "":
-			title, body = locales.NotifyDoneTitle(s.DisplayName(a.set.SessionName)), s.Message
-		default:
-			continue
-		}
-		if a.set.BounceDock && (s.Status == proto.Waiting || s.Status == proto.Failed) {
-			mygo.App.Dock.Bounce(false)
-		}
-		a.showNotification(s.ID, title, body)
-	}
-	for id := range a.statuses {
-		if a.session(id) == nil {
-			delete(a.statuses, id)
-		}
-	}
-	if !a.set.DockBadge {
-		waiting = 0
-	}
-	mygo.App.SetBadgeCount(waiting)
-	a.keepAwake()
 }
 
 func (a *App) updateTitle() {
@@ -478,8 +428,8 @@ func (a *App) watching(id string) bool {
 	return id != "" && id == a.selected && a.active && a.focused
 }
 
-// reportView tells kerod which session the user looks at, which it then
-// never marks unread.
+// reportView tells the session engine which session the user looks at,
+// whose git status it then brings up to date.
 func (a *App) reportView() {
 	h := a.local()
 	if h.cl == nil {
@@ -855,9 +805,6 @@ func (a *App) apply(s settings.Settings, save bool) {
 	if !maps.Equal(old.Shortcuts, s.Shortcuts) && a.win != nil {
 		mygo.App.SetMenu(a.menu())
 		a.applyGlobalShortcuts()
-	}
-	if old.DockBadge != s.DockBadge {
-		a.notify(true)
 	}
 	if old.KeepAwake != s.KeepAwake {
 		a.keepAwake()
@@ -1434,38 +1381,6 @@ func (a *App) selectOffset(d int) {
 		i = (i + d + len(ids)) % len(ids)
 	}
 	a.selectSession(ids[i])
-}
-
-// jumpTo goes to the next session that want takes, after the one shown,
-// in the sidebar's order, opening its project, and reports whether there
-// was one.
-func (a *App) jumpTo(want func(*proto.Session) bool) bool {
-	var ids []string
-	for _, g := range a.groups() {
-		for _, s := range g.sessions {
-			ids = append(ids, s.ID)
-		}
-	}
-	i := slices.Index(ids, a.selected)
-	for k := 1; k <= len(ids); k++ {
-		id := ids[(i+k+len(ids))%len(ids)]
-		if s := a.session(id); s != nil && id != a.selected && want(s) {
-			delete(a.prefs.Collapsed, s.Project)
-			a.selectSession(id)
-			return true
-		}
-	}
-	return false
-}
-
-// jumpToAttention goes to the next session that needs the user, after the
-// one shown, else to the next with something unseen.
-func (a *App) jumpToAttention() {
-	if a.jumpTo(func(s *proto.Session) bool { return s.Status == proto.Waiting }) ||
-		a.jumpTo(func(s *proto.Session) bool { return s.Unread }) {
-		return
-	}
-	a.toast(locales.ToastNothingNeedsYou())
 }
 
 func (a *App) toggleSidebar() {

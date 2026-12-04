@@ -36,16 +36,14 @@ keybind = cmd+shift+d=pane.split.down
 | 配置项                  | 默认值    | 说明                                                          |
 | ----------------------- | --------- | ------------------------------------------------------------- |
 | `new-session-directory` | `current` | 新会话的起始目录：`current`、`project`、`home`，或 `~/Developer` 这样的文件夹 |
-| `session-name`          | `focused` | 未手动命名的会话如何取名：`focused`、`lead` 或 `folder`（[详情](./sessions.md#how-an-unnamed-session-is-named)） |
-| `sidebar-rows`          | `detailed` | 侧边栏如何显示会话：`detailed` 在第二行显示状态消息，没有时显示分支和改动；`compact` 只占一行 |
+| `session-name`          | `focused` | 未手动命名的会话如何取名：`focused` 或 `folder`（[详情](./sessions.md#how-an-unnamed-session-is-named)） |
+| `sidebar-rows`          | `detailed` | 侧边栏如何显示会话：`detailed` 在第二行显示分支和改动，没有时显示文件夹；`compact` 只占一行 |
 | `sidebar-session-count` | `true`    | 在侧边栏的项目名称旁显示其包含的会话数量 |
 | `focus-follows-mouse`   | `false`   | 指针移入哪个窗格，就聚焦哪个窗格                              |
 | `confirm-close`         | `true`    | 关闭仍有程序在运行的窗格前，或有程序运行时退出 Kero 前先确认 |
 | `restore-sessions`      | `true`    | 打开 Kero 时，在保留回滚缓冲的情况下重新启动之前的会话         |
-| `resume-agents`         | `true`    | 会话重新启动时，恢复每个窗格中智能体的对话                    |
-| `session-history`       | `false`   | 在侧边栏中列出智能体已结束的对话，可恢复或归档（[详情](./sessions.md#ended-sessions)） |
 | `macos-show-app-icon`   | `dock-and-menubar` | 在 macOS 上显示 Kero 图标的位置：`dock-and-menubar`、`dock` 或 `menubar`。图标显示在菜单栏时，关闭窗口后 Kero 会继续在那里运行。Windows 和 Linux 上始终显示在通知区域，关闭窗口后同样会继续运行 |
-| `keep-computer-awake`   | `off`              | 阻止电脑睡眠：`off`；`on`，Kero 运行期间一直保持；`agents`，本机有智能体工作时保持。也可以在命令面板或菜单栏、通知区域的 Kero 图标菜单中选择。合上 Mac 的盖子仍会让它睡眠 |
+| `keep-computer-awake`   | `off`              | 阻止电脑睡眠：`off`；或 `on`，Kero 运行期间一直保持。也可以在命令面板或菜单栏、通知区域的 Kero 图标菜单中选择。合上 Mac 的盖子仍会让它睡眠 |
 
 ## 外观
 
@@ -92,14 +90,9 @@ keybind = cmd+shift+d=pane.split.down
 
 ## 通知
 
-| 配置项              | 默认值  | 说明                                           |
-| ------------------- | ------- | ---------------------------------------------- |
-| `notify-on-waiting` | `true`  | 会话需要你时                                   |
-| `notify-on-done`    | `true`  | 智能体完成时                                   |
-| `notify-on-error`   | `true`  | 程序报告失败时                                 |
-| `notify-sound`      | `false` | 通知时播放提示音                               |
-| `dock-badge`        | `true`  | 在 Dock 图标上显示有多少会话需要你             |
-| `dock-bounce`       | `false` | 有会话开始需要你时，Dock 图标跳动一次          |
+| 配置项         | 默认值  | 说明                                                                        |
+| -------------- | ------- | --------------------------------------------------------------------------- |
+| `notify-sound` | `false` | 程序发出通知时播放提示音（[详情](./notifications.md)）                      |
 
 ## Git
 

@@ -568,7 +568,7 @@ func TestSplitKeepsSidebar(t *testing.T) {
 	tt := ui.NewTester(a.view, 1280, 720)
 	tt.Frame()
 
-	s.Panes = append(s.Panes, proto.Pane{ID: "c", Shell: "zsh", Dir: "/tmp/sub", Status: proto.Idle, Progress: -1})
+	s.Panes = append(s.Panes, proto.Pane{ID: "c", Shell: "zsh", Dir: "/tmp/sub", Status: proto.Idle})
 	s.Layout = s.Layout.Split("b", "c", "down", 0)
 	s.Focus = "c"
 	for range 3 {

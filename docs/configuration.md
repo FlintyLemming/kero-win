@@ -36,16 +36,14 @@ The file only needs what you change. Everything else keeps its default.
 | Key                     | Default   | Description                                                   |
 | ----------------------- | --------- | ------------------------------------------------------------- |
 | `new-session-directory` | `current` | Where a new session starts: `current`, `project`, `home`, or a folder such as `~/Developer` |
-| `session-name`          | `focused` | What names a session you haven't: `focused`, `lead` or `folder` ([more](./sessions.md#how-an-unnamed-session-is-named)) |
-| `sidebar-rows`          | `detailed` | How the sidebar shows a session: `detailed`, with its status message, else its branch and changes, on a second line; or `compact`, on one line |
+| `session-name`          | `focused` | What names a session you haven't: `focused` or `folder` ([more](./sessions.md#how-an-unnamed-session-is-named)) |
+| `sidebar-rows`          | `detailed` | How the sidebar shows a session: `detailed`, with its branch and changes, else its folder, on a second line; or `compact`, on one line |
 | `sidebar-session-count` | `true`    | Show, beside a project's name in the sidebar, how many sessions it holds |
 | `focus-follows-mouse`   | `false`   | Focus the pane the pointer moves into                         |
 | `confirm-close`         | `true`    | Ask before closing a pane that a program is running in, or quitting Kero while one runs |
 | `restore-sessions`      | `true`    | Start sessions again, under their scrollback, as Kero opens   |
-| `resume-agents`         | `true`    | As sessions start again, resume the conversation of the agent each pane ran |
-| `session-history`       | `false`   | List the agents' ended conversations in the sidebar, to resume or archive ([more](./sessions.md#ended-sessions)) |
 | `macos-show-app-icon`   | `dock-and-menubar` | Where Kero's icon shows on macOS: `dock-and-menubar`, `dock` or `menubar`. While it's in the menu bar, closing the window keeps Kero running there. Windows and Linux always show it in the notification area, where closing the window does the same |
-| `keep-computer-awake`   | `off`              | Keep this computer from sleeping: `off`; `on`, as long as Kero runs; or `agents`, while an agent on this machine works. The command palette and the menu of Kero's icon in the menu bar or notification area pick it too. Closing a Mac's lid still puts it to sleep |
+| `keep-computer-awake`   | `off`              | Keep this computer from sleeping: `off`; or `on`, as long as Kero runs. The command palette and the menu of Kero's icon in the menu bar or notification area pick it too. Closing a Mac's lid still puts it to sleep |
 
 ## Appearance
 
@@ -98,14 +96,9 @@ terminal, such as Powerlevel10k's, would leave a copy behind at each width.
 
 ## Notifications
 
-| Key                 | Default | Description                                    |
-| ------------------- | ------- | ---------------------------------------------- |
-| `notify-on-waiting` | `true`  | When a session needs you                       |
-| `notify-on-done`    | `true`  | When an agent finishes                         |
-| `notify-on-error`   | `true`  | When a program reports it failed               |
-| `notify-sound`      | `false` | Play a sound with notifications                |
-| `dock-badge`        | `true`  | Show how many sessions need you on the Dock icon |
-| `dock-bounce`       | `false` | Bounce the Dock icon once when a session comes to need you |
+| Key            | Default | Description                                                                 |
+| -------------- | ------- | --------------------------------------------------------------------------- |
+| `notify-sound` | `false` | Play a sound with the notifications programs post ([more](./notifications.md)) |
 
 ## Git
 

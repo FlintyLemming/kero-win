@@ -17,7 +17,6 @@ func projectDaemon(t *testing.T) *Daemon {
 	dir := t.TempDir()
 	t.Setenv("KERO_CONFIG", filepath.Join(dir, "config"))
 	d := &Daemon{dir: dir, changeCh: make(chan struct{}, 1), saveCh: make(chan struct{}, 1)}
-	d.viewed.Store(new(string))
 	return d
 }
 
@@ -311,7 +310,6 @@ func TestProjectCreatePersists(t *testing.T) {
 	}
 	d.saveState()
 	restored := &Daemon{dir: d.dir}
-	restored.viewed.Store(new(string))
 	restored.restore()
 	if got := restored.state().Projects; !slices.Equal(got, []proto.Project{first}) {
 		t.Errorf("restored projects = %+v, want [%+v]", got, first)
@@ -354,7 +352,6 @@ func TestProjectMovePersists(t *testing.T) {
 	move(ids[0], 1)
 	d.saveState()
 	restored := &Daemon{dir: d.dir}
-	restored.viewed.Store(new(string))
 	restored.restore()
 	if got := order(restored.state()); !slices.Equal(got, []string{"b", "a", "c"}) {
 		t.Errorf("restored order %v, want b a c", got)
@@ -388,7 +385,6 @@ func TestProjectCommandPersists(t *testing.T) {
 	}
 	d.saveState()
 	restored := &Daemon{dir: d.dir}
-	restored.viewed.Store(new(string))
 	restored.restore()
 	if got := restored.state().Projects[0].Command; got != "npm run dev" {
 		t.Fatalf("restored command = %q, want %q", got, "npm run dev")
@@ -453,7 +449,6 @@ func TestProjectShellPersists(t *testing.T) {
 	}
 	d.saveState()
 	restored := &Daemon{dir: d.dir}
-	restored.viewed.Store(new(string))
 	restored.restore()
 	if got := restored.state().Projects[0].Shell; got != "wsl:Ubuntu" {
 		t.Fatalf("restored shell = %q, want %q", got, "wsl:Ubuntu")

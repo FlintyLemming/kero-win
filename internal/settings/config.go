@@ -69,6 +69,21 @@ func choiceKey(name, doc string, f func(*Settings) *string, choices ...string) k
 		}}
 }
 
+// choiceKeyWas is choiceKey that also takes values it no longer offers,
+// as was gives the choice that stands for each now: a file an earlier
+// Kero wrote loads with no problem, and holds the new value once saved.
+func choiceKeyWas(name, doc string, f func(*Settings) *string, was map[string]string, choices ...string) key {
+	k := choiceKey(name, doc, f, choices...)
+	set := k.set
+	k.set = func(s *Settings, v []string) error {
+		if c, ok := was[v[len(v)-1]]; ok {
+			v = []string{c}
+		}
+		return set(s, v)
+	}
+	return k
+}
+
 func stringKey(name, doc string, f func(*Settings) *string) key {
 	return key{name: name, doc: doc,
 		get: func(s *Settings) []string { return []string{*f(s)} },
@@ -134,9 +149,11 @@ func IsFolderPath(p string) bool {
 // keys are the configuration's keys, in the order a new file lists them.
 var keys = []key{
 	newSessionDirKey,
-	choiceKey("session-name", "what names a session you didn't: the program in the pane you're in, else in the one that most needs you; the program in the one that most needs you; or the first pane's folder",
-		func(s *Settings) *string { return &s.SessionName }, proto.NameFocused, proto.NameLead, proto.NameFolder),
-	choiceKey("sidebar-rows", "how the sidebar shows a session: detailed, with its status message, else its branch and changes, on a second line; or compact, on one line",
+	// lead, the program in the pane that most needed you, went with the
+	// sessions' status.
+	choiceKeyWas("session-name", "what names a session you didn't: the program in the pane you're in; or the first pane's folder",
+		func(s *Settings) *string { return &s.SessionName }, map[string]string{"lead": proto.NameFocused}, proto.NameFocused, proto.NameFolder),
+	choiceKey("sidebar-rows", "how the sidebar shows a session: detailed, with its branch and changes, else its folder, on a second line; or compact, on one line",
 		func(s *Settings) *string { return &s.SidebarRows }, "detailed", "compact"),
 	boolKey("sidebar-session-count", "show, beside a project's name in the sidebar, how many sessions it holds", func(s *Settings) *bool { return &s.SidebarCount }),
 	boolKey("top-tabs", "list only projects in the sidebar, and show the active project's sessions as tabs along the top", func(s *Settings) *bool { return &s.TopTabs }),
@@ -145,8 +162,10 @@ var keys = []key{
 	boolKey("restore-sessions", "start sessions again, under their history, as Kero opens again", func(s *Settings) *bool { return &s.RestoreSessions }),
 	choiceKey("macos-show-app-icon", "where Kero's icon shows; closing the window keeps Kero running in the menu bar while it shows there. Windows and Linux always show it in the notification area",
 		func(s *Settings) *string { return &s.AppIcon }, AppIcons...),
-	choiceKey("keep-computer-awake", "keep this computer from sleeping: never; as long as Kero runs; or while a program on it works. Closing a Mac's lid still sleeps it",
-		func(s *Settings) *string { return &s.KeepAwake }, KeepAwakeModes...),
+	// working, while a program worked, went with the sessions' status, as
+	// agents, while a coding agent worked, had before it.
+	choiceKeyWas("keep-computer-awake", "keep this computer from sleeping: never; or as long as Kero runs. Closing a Mac's lid still sleeps it",
+		func(s *Settings) *string { return &s.KeepAwake }, map[string]string{"working": "off", "agents": "off"}, KeepAwakeModes...),
 
 	choiceKey("window-theme", "the app's appearance", func(s *Settings) *string { return &s.Appearance }, "system", "light", "dark"),
 	choiceKey("language", "the app's language; system follows the system's", func(s *Settings) *string { return &s.Language }, append([]string{"system"}, Languages...)...),
@@ -275,12 +294,7 @@ var keys = []key{
 		}},
 	numberKey("scrollback-limit", "the output each pane keeps, in megabytes; 0 for none", func(s *Settings) float64 { return float64(s.Scrollback) }, func(s *Settings, n float64) { s.Scrollback = int(n) }),
 
-	boolKey("notify-on-waiting", "when a session needs you", func(s *Settings) *bool { return &s.NotifyWaiting }),
-	boolKey("notify-on-done", "when a program reports it finished", func(s *Settings) *bool { return &s.NotifyDone }),
-	boolKey("notify-on-error", "when a program reports it failed", func(s *Settings) *bool { return &s.NotifyFailed }),
-	boolKey("notify-sound", "", func(s *Settings) *bool { return &s.NotifySound }),
-	boolKey("dock-badge", "the number of sessions that need you", func(s *Settings) *bool { return &s.DockBadge }),
-	boolKey("dock-bounce", "once, when a session comes to need you", func(s *Settings) *bool { return &s.BounceDock }),
+	boolKey("notify-sound", "play a sound with a program's notifications", func(s *Settings) *bool { return &s.NotifySound }),
 
 	boolKey("git-status", "show the git branch and changes of each session", func(s *Settings) *bool { return &s.GitStatus }),
 	choiceKey("worktree-base", "what a session's own git worktree branches from: the repository's default branch, or the branch of the session you're in", func(s *Settings) *string { return &s.WorktreeBase }, "default", "current"),
@@ -326,6 +340,9 @@ var keys = []key{
 					}
 					continue
 				}
+				if slices.Contains(retiredActions, id) {
+					continue
+				}
 				if _, ok := actions.Find(id); !ok {
 					bad = append(bad, fmt.Sprintf("no action %q", id))
 					continue
@@ -356,12 +373,20 @@ func keroThemeNames() []string {
 const legacyBackground = "background"
 
 // retired are the keys of what Kero no longer has: other machines' hosts,
-// the command line's remote control and browser panes. parse passes over
-// them, as no problem, and format leaves them out.
+// the command line's remote control, browser panes, and the notifications
+// and Dock badge of the sessions' status. parse passes over them, as no
+// problem, and format leaves them out.
 var retired = []string{
 	"host", "listen", "listen-allow", "remote-updates", "remote-control",
 	"browser-block-ads", "browser-filter-list",
+	"notify-on-waiting", "notify-on-done", "notify-on-error", "dock-badge", "dock-bounce",
+	"resume-agents", "session-history",
 }
+
+// retiredActions are the actions Kero no longer has, as jumping to the
+// session that needs you, which went with the sessions' status: parse
+// passes over keybinds to them, as no problem, and format leaves them out.
+var retiredActions = []string{"session.attention", "conversation.resume"}
 
 func findKey(name string) *key {
 	for i := range keys {

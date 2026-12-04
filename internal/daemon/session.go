@@ -50,19 +50,8 @@ type pane struct {
 	cwdAt    time.Time
 
 	dirty bool // output since the history on disk
-	// seen is what the title showed when the status last came from it
-	// (titleWorking or titleIdle), which a status of other origin (a
-	// notification, the user's input) then stands against until the
-	// title shows something else; looked tells that the title was read
-	// since it last changed.
-	seen   string
-	looked bool
-	// osc finds OSC 7501 and 133 in the output; records are the
-	// programs' status reports (OSC 7501), by id, and reported tells that
-	// one came.
-	osc      oscScanner
-	records  map[string]proto.Record
-	reported bool
+	// osc finds OSC 133 in the output.
+	osc oscScanner
 	// awaiting tells that the command the pane started with runs, whose
 	// end its shell will tell (OSC 133;D, see shellArgs).
 	awaiting bool
@@ -105,7 +94,6 @@ func (h *headless) Close() error {
 
 func newPane(d *Daemon, sid string, info proto.Pane) (*pane, error) {
 	s := &pane{d: d, sid: sid, info: info, clients: map[*attachment]struct{}{}, changed: make(chan struct{})}
-	s.info.Progress = -1
 	if s.info.Cols <= 0 || s.info.Rows <= 0 {
 		s.info.Cols, s.info.Rows = 120, 36
 	}
@@ -201,33 +189,24 @@ func (s *pane) output(p []byte) {
 		s.mu.Unlock()
 		return
 	}
-	before := s.info.Status
-	s.osc.scan(p, s.handleOSC, s.fullReset)
+	s.osc.scan(p, s.handleOSC)
 	s.term.Feed(p)
 	s.dirty = true
 	s.info.Activity = now.UnixMilli()
-	s.looked = false
 	s.frameSoon()
-	changed := s.info.Status != before
 	s.mu.Unlock()
-	if changed {
-		s.d.changed()
-	}
 }
 
 func (s *pane) onTitle(title string) {
 	// s.mu is held (see session.mu).
 	if s.info.Title != title {
 		s.info.Title = title
-		s.looked = false
 		s.d.changed()
 	}
 }
 
 // onNotify takes a program's desktop notification (OSC 9, 777, 99),
-// which tells nothing of its status: a program that needs the user says
-// so with a status report (OSC 7501). It goes on to the app as it is.
-// s.mu is held.
+// which goes on to the app as it is; s.mu is held.
 func (s *pane) onNotify(title, body string) {
 	title, body = strings.TrimSpace(title), strings.TrimSpace(body)
 	if body == "" {
@@ -239,15 +218,12 @@ func (s *pane) onNotify(title, body string) {
 	go s.d.notice(proto.Notice{Session: s.sid, Pane: s.info.ID, Title: title, Body: body})
 }
 
-func (s *pane) viewed() bool { return s.d.viewedID() == s.sid }
-
 // setStatus changes the status, waking those waiting on it; s.mu is held.
 func (s *pane) setStatus(st proto.Status) {
 	if s.info.Status == st {
 		return
 	}
 	s.info.Status = st
-	s.info.Since = time.Now().UnixMilli()
 	s.wake()
 	s.d.git.poke(s.info.WorkDir())
 }
@@ -258,8 +234,7 @@ func (s *pane) wake() {
 	s.changed = make(chan struct{})
 }
 
-// tick follows the foreground program and the shell's directory, and ends
-// work that went quiet.
+// tick follows the foreground program and the shell's directory.
 func (s *pane) tick(now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -280,13 +255,8 @@ func (s *pane) tick(now time.Time) bool {
 			}
 		}
 	}
-	if proc == "" && s.info.Process != "" {
-		// The program ended: its live reports go with it.
-		s.dropLive()
-	}
 	if proc != s.info.Process || runtime != s.info.Runtime {
 		s.info.Process, s.info.Runtime = proc, runtime
-		s.seen, s.looked = "", false
 		changed = true
 	}
 	if now.Sub(s.cwdAt) > 1500*time.Millisecond || proc == "" && s.info.ProcessDir != "" {
@@ -312,80 +282,16 @@ func (s *pane) tick(now time.Time) bool {
 			s.d.git.poke(s.info.WorkDir())
 		}
 	}
-	if s.look() {
-		changed = true
-	}
 	return changed
-}
-
-// What the title showed when the status last came from it (pane.seen).
-const (
-	titleWorking = "working"
-	titleIdle    = "idle"
-)
-
-// look sets the status from the program's title, which turns as a
-// spinner while it works, when it may have changed. Only a change of what
-// shows changes the status, so that a redraw changes nothing, as one
-// after a resize; s.mu is held.
-func (s *pane) look() bool {
-	if s.declared() {
-		// What the program declares stands; once it ends, the title
-		// tells again.
-		s.seen = ""
-		return false
-	}
-	if s.looked || s.info.Status == proto.Exited {
-		return false
-	}
-	s.looked = true
-	st := titleIdle
-	if proto.TitleBusy(s.info.Title) {
-		st = titleWorking
-	}
-	if st == s.seen {
-		return false
-	}
-	s.seen = st
-	before := s.info.Status
-	switch {
-	case st == titleWorking:
-		s.setStatus(proto.Working)
-		s.info.Message = ""
-	case before == proto.Working || before == proto.Waiting:
-		s.setStatus(proto.Idle)
-		s.info.Message = ""
-		if before == proto.Working && !s.viewed() {
-			s.info.Unread = true
-		}
-	}
-	return s.info.Status != before
 }
 
 // input writes what the user typed to the program.
 func (s *pane) input(p []byte) {
 	s.mu.Lock()
 	proc := s.proc
-	changed := false
-	if len(s.records) > 0 {
-		s.dismissFinished()
-	}
-	// Waiting is over once the user acts, unless the program declared it.
-	if s.info.Status == proto.Waiting && !s.declared() || s.info.Status == proto.Failed {
-		s.setStatus(proto.Idle)
-		s.info.Message = ""
-		changed = true
-	}
-	if s.info.Unread {
-		s.info.Unread = false
-		changed = true
-	}
 	s.mu.Unlock()
 	if proc != nil {
 		proc.Write(p)
-	}
-	if changed {
-		s.d.changed()
 	}
 }
 
@@ -534,7 +440,6 @@ func (s *pane) clear(what byte) {
 		return
 	}
 	s.dirty = true
-	s.looked = false
 	s.frameSoon()
 }
 
@@ -590,7 +495,6 @@ func (s *pane) exited(proc *ptyProc) {
 	}
 	code := proc.code
 	s.proc = nil
-	s.dropLive()
 	s.info.ExitCode = code
 	s.info.Process, s.info.Runtime, s.info.PID = "", "", 0
 	if code == 0 {
@@ -602,9 +506,6 @@ func (s *pane) exited(proc *ptyProc) {
 	s.term.Feed([]byte(msg))
 	s.frame()
 	s.setStatus(proto.Exited)
-	if !s.viewed() {
-		s.info.Unread = true
-	}
 	s.mu.Unlock()
 	s.d.changed()
 }
@@ -620,7 +521,7 @@ func (s *pane) restart() error {
 	s.term.Feed([]byte(banner))
 	s.frame()
 	s.setStatus(proto.Idle)
-	s.info.Unread, s.info.Message, s.info.ExitCode = false, "", 0
+	s.info.ExitCode = 0
 	s.mu.Unlock()
 	if err := s.start(nil, nil); err != nil {
 		return err

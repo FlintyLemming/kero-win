@@ -46,10 +46,7 @@ type palette struct {
 	divider       ui.Color
 	chip          ui.Color
 
-	attention ui.Color // needs you
-	attnSoft  ui.Color
-	done      ui.Color // the filled check
-	onDone    ui.Color
+	attention ui.Color // a warning
 	danger    ui.Color
 	accent    ui.Color
 
@@ -84,9 +81,6 @@ var lightPalette = palette{
 	chip:          ui.RGBA(0, 0, 0, 0.045),
 
 	attention: ui.Hex("#c27b0f"),
-	attnSoft:  ui.RGBA(232, 154, 40, 0.13),
-	done:      ui.Hex("#1d1d1f"),
-	onDone:    ui.Hex("#ffffff"),
 	danger:    ui.Hex("#d93a35"),
 	accent:    ui.Hex("#3b6cf6"),
 
@@ -124,9 +118,6 @@ var darkPalette = palette{
 	chip:         ui.RGBA(255, 255, 255, 0.07),
 
 	attention: ui.Hex("#f0a33a"),
-	attnSoft:  ui.RGBA(240, 163, 58, 0.15),
-	done:      ui.Hex("#ececf0"),
-	onDone:    ui.Hex("#161618"),
 	danger:    ui.Hex("#ff6961"),
 	accent:    ui.Hex("#6b93ff"),
 
@@ -363,7 +354,6 @@ func tinted(th *terminal.Theme, accent ui.Color) *palette {
 	p.card = bg
 	p.cardDim = bg.Alpha(float32(p.cardDim.A) / 255)
 	p.text, p.textMuted, p.textFaint = fg, fg.Mix(bg, 0.38), fg.Mix(bg, 0.56)
-	p.done, p.onDone = fg, bg
 	p.accent = accent
 	if p.dark {
 		p.popover = bg.Mix(white, 0.04)

@@ -116,16 +116,6 @@ func (msgs Messages) ActionGoToSession() string {
 	return Catalog.Format(msgs.locale, "actionGoToSession", nil)
 }
 
-// ActionJumpToAttention says "Jump to Session Needing You"
-// in the language the app shows.
-func ActionJumpToAttention() string { return In(i18n.Locale()).ActionJumpToAttention() }
-
-// ActionJumpToAttention says "Jump to Session Needing You"
-// in the language of msgs.
-func (msgs Messages) ActionJumpToAttention() string {
-	return Catalog.Format(msgs.locale, "actionJumpToAttention", nil)
-}
-
 // ActionNextSession says "Next Session"
 // in the language the app shows.
 func ActionNextSession() string { return In(i18n.Locale()).ActionNextSession() }
@@ -742,66 +732,6 @@ func (msgs Messages) ToastConfigProblems(count int) string {
 	return Catalog.Format(msgs.locale, "toastConfigProblems", map[string]any{"count": count})
 }
 
-// ToastNothingNeedsYou says "Nothing needs you"
-// in the language the app shows.
-func ToastNothingNeedsYou() string { return In(i18n.Locale()).ToastNothingNeedsYou() }
-
-// ToastNothingNeedsYou says "Nothing needs you"
-// in the language of msgs.
-func (msgs Messages) ToastNothingNeedsYou() string {
-	return Catalog.Format(msgs.locale, "toastNothingNeedsYou", nil)
-}
-
-// NotifyNeedsYouTitle says "{name} needs you"
-// in the language the app shows.
-func NotifyNeedsYouTitle(name string) string { return In(i18n.Locale()).NotifyNeedsYouTitle(name) }
-
-// NotifyNeedsYouTitle says "{name} needs you"
-// in the language of msgs.
-func (msgs Messages) NotifyNeedsYouTitle(name string) string {
-	return Catalog.Format(msgs.locale, "notifyNeedsYouTitle", map[string]any{"name": name})
-}
-
-// NotifyWaitingBody says "Waiting for your answer"
-// in the language the app shows.
-func NotifyWaitingBody() string { return In(i18n.Locale()).NotifyWaitingBody() }
-
-// NotifyWaitingBody says "Waiting for your answer"
-// in the language of msgs.
-func (msgs Messages) NotifyWaitingBody() string {
-	return Catalog.Format(msgs.locale, "notifyWaitingBody", nil)
-}
-
-// NotifyFailedTitle says "{name} failed"
-// in the language the app shows.
-func NotifyFailedTitle(name string) string { return In(i18n.Locale()).NotifyFailedTitle(name) }
-
-// NotifyFailedTitle says "{name} failed"
-// in the language of msgs.
-func (msgs Messages) NotifyFailedTitle(name string) string {
-	return Catalog.Format(msgs.locale, "notifyFailedTitle", map[string]any{"name": name})
-}
-
-// NotifyFailedBody says "{pane} stopped with an error"
-// in the language the app shows.
-func NotifyFailedBody(pane string) string { return In(i18n.Locale()).NotifyFailedBody(pane) }
-
-// NotifyFailedBody says "{pane} stopped with an error"
-// in the language of msgs.
-func (msgs Messages) NotifyFailedBody(pane string) string {
-	return Catalog.Format(msgs.locale, "notifyFailedBody", map[string]any{"pane": pane})
-}
-
-// NotifyDoneTitle says "{name} is done"
-// in the language the app shows.
-func NotifyDoneTitle(name string) string { return In(i18n.Locale()).NotifyDoneTitle(name) }
-
-// NotifyDoneTitle says "{name} is done"
-// in the language of msgs.
-func (msgs Messages) NotifyDoneTitle(name string) string {
-	return Catalog.Format(msgs.locale, "notifyDoneTitle", map[string]any{"name": name})
-}
-
 // OpenProjectTitle says "Open Workspace"
 // in the language the app shows.
 func OpenProjectTitle() string { return In(i18n.Locale()).OpenProjectTitle() }
@@ -1112,16 +1042,6 @@ func (msgs Messages) SidebarMoveToBottom() string {
 	return Catalog.Format(msgs.locale, "sidebarMoveToBottom", nil)
 }
 
-// SidebarNeedsYou says "{count} needs you"
-// in the language the app shows.
-func SidebarNeedsYou(count int) string { return In(i18n.Locale()).SidebarNeedsYou(count) }
-
-// SidebarNeedsYou says "{count} needs you"
-// in the language of msgs.
-func (msgs Messages) SidebarNeedsYou(count int) string {
-	return Catalog.Format(msgs.locale, "sidebarNeedsYou", map[string]any{"count": count})
-}
-
 // NewSessionIn says "New Session in {project}"
 // in the language the app shows.
 func NewSessionIn(project string) string { return In(i18n.Locale()).NewSessionIn(project) }
@@ -1140,16 +1060,6 @@ func SessionRename() string { return In(i18n.Locale()).SessionRename() }
 // in the language of msgs.
 func (msgs Messages) SessionRename() string {
 	return Catalog.Format(msgs.locale, "sessionRename", nil)
-}
-
-// SessionMarkRead says "Mark as Read"
-// in the language the app shows.
-func SessionMarkRead() string { return In(i18n.Locale()).SessionMarkRead() }
-
-// SessionMarkRead says "Mark as Read"
-// in the language of msgs.
-func (msgs Messages) SessionMarkRead() string {
-	return Catalog.Format(msgs.locale, "sessionMarkRead", nil)
 }
 
 // SessionMoveToProject says "Move to Workspace"
@@ -1202,46 +1112,6 @@ func (msgs Messages) SettingsTitle() string {
 	return Catalog.Format(msgs.locale, "settingsTitle", nil)
 }
 
-// FooterNeedsYou says "{count, plural, one {# session needs you} other {# sessions need you}}"
-// in the language the app shows.
-func FooterNeedsYou(count int) string { return In(i18n.Locale()).FooterNeedsYou(count) }
-
-// FooterNeedsYou says "{count, plural, one {# session needs you} other {# sessions need you}}"
-// in the language of msgs.
-func (msgs Messages) FooterNeedsYou(count int) string {
-	return Catalog.Format(msgs.locale, "footerNeedsYou", map[string]any{"count": count})
-}
-
-// FooterWorking says "{count, plural, one {# session working} other {# sessions working}}"
-// in the language the app shows.
-func FooterWorking(count int) string { return In(i18n.Locale()).FooterWorking(count) }
-
-// FooterWorking says "{count, plural, one {# session working} other {# sessions working}}"
-// in the language of msgs.
-func (msgs Messages) FooterWorking(count int) string {
-	return Catalog.Format(msgs.locale, "footerWorking", map[string]any{"count": count})
-}
-
-// FooterDone says "{count, plural, one {# session done, unseen} other {# sessions done, unseen}}"
-// in the language the app shows.
-func FooterDone(count int) string { return In(i18n.Locale()).FooterDone(count) }
-
-// FooterDone says "{count, plural, one {# session done, unseen} other {# sessions done, unseen}}"
-// in the language of msgs.
-func (msgs Messages) FooterDone(count int) string {
-	return Catalog.Format(msgs.locale, "footerDone", map[string]any{"count": count})
-}
-
-// FooterGoToIt says "Go to it"
-// in the language the app shows.
-func FooterGoToIt() string { return In(i18n.Locale()).FooterGoToIt() }
-
-// FooterGoToIt says "Go to it"
-// in the language of msgs.
-func (msgs Messages) FooterGoToIt() string {
-	return Catalog.Format(msgs.locale, "footerGoToIt", nil)
-}
-
 // StatusConnecting says "Starting…"
 // in the language the app shows.
 func StatusConnecting() string { return In(i18n.Locale()).StatusConnecting() }
@@ -1272,26 +1142,6 @@ func (msgs Messages) StatusDisconnected() string {
 	return Catalog.Format(msgs.locale, "statusDisconnected", nil)
 }
 
-// StatusWorking says "Working"
-// in the language the app shows.
-func StatusWorking() string { return In(i18n.Locale()).StatusWorking() }
-
-// StatusWorking says "Working"
-// in the language of msgs.
-func (msgs Messages) StatusWorking() string {
-	return Catalog.Format(msgs.locale, "statusWorking", nil)
-}
-
-// StatusNeedsYou says "Needs you"
-// in the language the app shows.
-func StatusNeedsYou() string { return In(i18n.Locale()).StatusNeedsYou() }
-
-// StatusNeedsYou says "Needs you"
-// in the language of msgs.
-func (msgs Messages) StatusNeedsYou() string {
-	return Catalog.Format(msgs.locale, "statusNeedsYou", nil)
-}
-
 // StatusExited says "Exited"
 // in the language the app shows.
 func StatusExited() string { return In(i18n.Locale()).StatusExited() }
@@ -1300,26 +1150,6 @@ func StatusExited() string { return In(i18n.Locale()).StatusExited() }
 // in the language of msgs.
 func (msgs Messages) StatusExited() string {
 	return Catalog.Format(msgs.locale, "statusExited", nil)
-}
-
-// StatusFailed says "Failed"
-// in the language the app shows.
-func StatusFailed() string { return In(i18n.Locale()).StatusFailed() }
-
-// StatusFailed says "Failed"
-// in the language of msgs.
-func (msgs Messages) StatusFailed() string {
-	return Catalog.Format(msgs.locale, "statusFailed", nil)
-}
-
-// StatusDone says "Done"
-// in the language the app shows.
-func StatusDone() string { return In(i18n.Locale()).StatusDone() }
-
-// StatusDone says "Done"
-// in the language of msgs.
-func (msgs Messages) StatusDone() string {
-	return Catalog.Format(msgs.locale, "statusDone", nil)
 }
 
 // ConnCantStart says "Couldn’t start the sessions"
@@ -1362,11 +1192,11 @@ func (msgs Messages) EmptyTitle() string {
 	return Catalog.Format(msgs.locale, "emptyTitle", nil)
 }
 
-// EmptyDetail says "The sidebar shows which sessions are working, which need you and which are done."
+// EmptyDetail says "The sidebar lists your sessions by workspace, each a terminal with its panes side by side."
 // in the language the app shows.
 func EmptyDetail() string { return In(i18n.Locale()).EmptyDetail() }
 
-// EmptyDetail says "The sidebar shows which sessions are working, which need you and which are done."
+// EmptyDetail says "The sidebar lists your sessions by workspace, each a terminal with its panes side by side."
 // in the language of msgs.
 func (msgs Messages) EmptyDetail() string {
 	return Catalog.Format(msgs.locale, "emptyDetail", nil)
@@ -1420,56 +1250,6 @@ func PaletteCommands() string { return In(i18n.Locale()).PaletteCommands() }
 // in the language of msgs.
 func (msgs Messages) PaletteCommands() string {
 	return Catalog.Format(msgs.locale, "paletteCommands", nil)
-}
-
-// AgoNow says "now"
-// in the language the app shows.
-func AgoNow() string { return In(i18n.Locale()).AgoNow() }
-
-// AgoNow says "now"
-// in the language of msgs.
-func (msgs Messages) AgoNow() string {
-	return Catalog.Format(msgs.locale, "agoNow", nil)
-}
-
-// AgoMinutes says "{n}m"
-// in the language the app shows.
-func AgoMinutes(n int) string { return In(i18n.Locale()).AgoMinutes(n) }
-
-// AgoMinutes says "{n}m"
-// in the language of msgs.
-func (msgs Messages) AgoMinutes(n int) string {
-	return Catalog.Format(msgs.locale, "agoMinutes", map[string]any{"n": n})
-}
-
-// AgoHours says "{n}h"
-// in the language the app shows.
-func AgoHours(n int) string { return In(i18n.Locale()).AgoHours(n) }
-
-// AgoHours says "{n}h"
-// in the language of msgs.
-func (msgs Messages) AgoHours(n int) string {
-	return Catalog.Format(msgs.locale, "agoHours", map[string]any{"n": n})
-}
-
-// AgoDays says "{n}d"
-// in the language the app shows.
-func AgoDays(n int) string { return In(i18n.Locale()).AgoDays(n) }
-
-// AgoDays says "{n}d"
-// in the language of msgs.
-func (msgs Messages) AgoDays(n int) string {
-	return Catalog.Format(msgs.locale, "agoDays", map[string]any{"n": n})
-}
-
-// AgoWeeks says "{n}w"
-// in the language the app shows.
-func AgoWeeks(n int) string { return In(i18n.Locale()).AgoWeeks(n) }
-
-// AgoWeeks says "{n}w"
-// in the language of msgs.
-func (msgs Messages) AgoWeeks(n int) string {
-	return Catalog.Format(msgs.locale, "agoWeeks", map[string]any{"n": n})
 }
 
 // PaneSplitLeft says "Split Left"
@@ -1550,36 +1330,6 @@ func SidebarHidePanes() string { return In(i18n.Locale()).SidebarHidePanes() }
 // in the language of msgs.
 func (msgs Messages) SidebarHidePanes() string {
 	return Catalog.Format(msgs.locale, "sidebarHidePanes", nil)
-}
-
-// PaneNeedsPermission says "Needs your permission"
-// in the language the app shows.
-func PaneNeedsPermission() string { return In(i18n.Locale()).PaneNeedsPermission() }
-
-// PaneNeedsPermission says "Needs your permission"
-// in the language of msgs.
-func (msgs Messages) PaneNeedsPermission() string {
-	return Catalog.Format(msgs.locale, "paneNeedsPermission", nil)
-}
-
-// PaneHasQuestion says "Has a question"
-// in the language the app shows.
-func PaneHasQuestion() string { return In(i18n.Locale()).PaneHasQuestion() }
-
-// PaneHasQuestion says "Has a question"
-// in the language of msgs.
-func (msgs Messages) PaneHasQuestion() string {
-	return Catalog.Format(msgs.locale, "paneHasQuestion", nil)
-}
-
-// PaneNeedsSignIn says "Needs you to sign in"
-// in the language the app shows.
-func PaneNeedsSignIn() string { return In(i18n.Locale()).PaneNeedsSignIn() }
-
-// PaneNeedsSignIn says "Needs you to sign in"
-// in the language of msgs.
-func (msgs Messages) PaneNeedsSignIn() string {
-	return Catalog.Format(msgs.locale, "paneNeedsSignIn", nil)
 }
 
 // PaneExited says "Exited {code}"
@@ -1872,11 +1622,11 @@ func (msgs Messages) SetSessionName() string {
 	return Catalog.Format(msgs.locale, "setSessionName", nil)
 }
 
-// SetSessionNameDetail says "Until you name one. With Pane You’re In, a pane running only its shell defers to the pane that needs you most."
+// SetSessionNameDetail says "Until you name one: by the program or folder of the pane you’re in, or by the folder the session started in."
 // in the language the app shows.
 func SetSessionNameDetail() string { return In(i18n.Locale()).SetSessionNameDetail() }
 
-// SetSessionNameDetail says "Until you name one. With Pane You’re In, a pane running only its shell defers to the pane that needs you most."
+// SetSessionNameDetail says "Until you name one: by the program or folder of the pane you’re in, or by the folder the session started in."
 // in the language of msgs.
 func (msgs Messages) SetSessionNameDetail() string {
 	return Catalog.Format(msgs.locale, "setSessionNameDetail", nil)
@@ -1890,16 +1640,6 @@ func SetNameFocused() string { return In(i18n.Locale()).SetNameFocused() }
 // in the language of msgs.
 func (msgs Messages) SetNameFocused() string {
 	return Catalog.Format(msgs.locale, "setNameFocused", nil)
-}
-
-// SetNameLead says "Pane That Needs You"
-// in the language the app shows.
-func SetNameLead() string { return In(i18n.Locale()).SetNameLead() }
-
-// SetNameLead says "Pane That Needs You"
-// in the language of msgs.
-func (msgs Messages) SetNameLead() string {
-	return Catalog.Format(msgs.locale, "setNameLead", nil)
 }
 
 // SetNameFolder says "Folder"
@@ -1922,11 +1662,11 @@ func (msgs Messages) SetSidebarRows() string {
 	return Catalog.Format(msgs.locale, "setSidebarRows", nil)
 }
 
-// SetSidebarRowsDetail says "Detailed rows add a line under each session’s name: its status message, else its branch and changes."
+// SetSidebarRowsDetail says "Detailed rows add a line under each session’s name: its branch and changes, else its folder."
 // in the language the app shows.
 func SetSidebarRowsDetail() string { return In(i18n.Locale()).SetSidebarRowsDetail() }
 
-// SetSidebarRowsDetail says "Detailed rows add a line under each session’s name: its status message, else its branch and changes."
+// SetSidebarRowsDetail says "Detailed rows add a line under each session’s name: its branch and changes, else its folder."
 // in the language of msgs.
 func (msgs Messages) SetSidebarRowsDetail() string {
 	return Catalog.Format(msgs.locale, "setSidebarRowsDetail", nil)
@@ -2142,21 +1882,11 @@ func (msgs Messages) AwakeOn() string {
 	return Catalog.Format(msgs.locale, "awakeOn", nil)
 }
 
-// AwakeWorking says "While working"
-// in the language the app shows.
-func AwakeWorking() string { return In(i18n.Locale()).AwakeWorking() }
-
-// AwakeWorking says "While working"
-// in the language of msgs.
-func (msgs Messages) AwakeWorking() string {
-	return Catalog.Format(msgs.locale, "awakeWorking", nil)
-}
-
-// AwakeDetail says "Kero keeps this computer from sleeping as long as it runs, or while a session on it is working. Closing a Mac’s lid…"
+// AwakeDetail says "Kero keeps this computer from sleeping as long as it runs. Closing a Mac’s lid still puts it to sleep."
 // in the language the app shows.
 func AwakeDetail() string { return In(i18n.Locale()).AwakeDetail() }
 
-// AwakeDetail says "Kero keeps this computer from sleeping as long as it runs, or while a session on it is working. Closing a Mac’s lid…"
+// AwakeDetail says "Kero keeps this computer from sleeping as long as it runs. Closing a Mac’s lid still puts it to sleep."
 // in the language of msgs.
 func (msgs Messages) AwakeDetail() string {
 	return Catalog.Format(msgs.locale, "awakeDetail", nil)
@@ -3106,86 +2836,6 @@ func (msgs Messages) SetNotifyUnpackaged() string {
 	return Catalog.Format(msgs.locale, "setNotifyUnpackaged", nil)
 }
 
-// SetNotifyWhen says "Notify me when"
-// in the language the app shows.
-func SetNotifyWhen() string { return In(i18n.Locale()).SetNotifyWhen() }
-
-// SetNotifyWhen says "Notify me when"
-// in the language of msgs.
-func (msgs Messages) SetNotifyWhen() string {
-	return Catalog.Format(msgs.locale, "setNotifyWhen", nil)
-}
-
-// SetNotifyWaiting says "A session needs me"
-// in the language the app shows.
-func SetNotifyWaiting() string { return In(i18n.Locale()).SetNotifyWaiting() }
-
-// SetNotifyWaiting says "A session needs me"
-// in the language of msgs.
-func (msgs Messages) SetNotifyWaiting() string {
-	return Catalog.Format(msgs.locale, "setNotifyWaiting", nil)
-}
-
-// SetNotifyWaitingDetail says "A program asks something, rings the bell, or reports it is blocked."
-// in the language the app shows.
-func SetNotifyWaitingDetail() string { return In(i18n.Locale()).SetNotifyWaitingDetail() }
-
-// SetNotifyWaitingDetail says "A program asks something, rings the bell, or reports it is blocked."
-// in the language of msgs.
-func (msgs Messages) SetNotifyWaitingDetail() string {
-	return Catalog.Format(msgs.locale, "setNotifyWaitingDetail", nil)
-}
-
-// SetNotifyDone says "A program reports it’s done"
-// in the language the app shows.
-func SetNotifyDone() string { return In(i18n.Locale()).SetNotifyDone() }
-
-// SetNotifyDone says "A program reports it’s done"
-// in the language of msgs.
-func (msgs Messages) SetNotifyDone() string {
-	return Catalog.Format(msgs.locale, "setNotifyDone", nil)
-}
-
-// SetNotifyDoneDetail says "While you look at another session, or another app."
-// in the language the app shows.
-func SetNotifyDoneDetail() string { return In(i18n.Locale()).SetNotifyDoneDetail() }
-
-// SetNotifyDoneDetail says "While you look at another session, or another app."
-// in the language of msgs.
-func (msgs Messages) SetNotifyDoneDetail() string {
-	return Catalog.Format(msgs.locale, "setNotifyDoneDetail", nil)
-}
-
-// SetNotifyFailed says "A program fails"
-// in the language the app shows.
-func SetNotifyFailed() string { return In(i18n.Locale()).SetNotifyFailed() }
-
-// SetNotifyFailed says "A program fails"
-// in the language of msgs.
-func (msgs Messages) SetNotifyFailed() string {
-	return Catalog.Format(msgs.locale, "setNotifyFailed", nil)
-}
-
-// SetNotifyFailedDetail says "One that reports an error (OSC 7501)."
-// in the language the app shows.
-func SetNotifyFailedDetail() string { return In(i18n.Locale()).SetNotifyFailedDetail() }
-
-// SetNotifyFailedDetail says "One that reports an error (OSC 7501)."
-// in the language of msgs.
-func (msgs Messages) SetNotifyFailedDetail() string {
-	return Catalog.Format(msgs.locale, "setNotifyFailedDetail", nil)
-}
-
-// SetHow says "How"
-// in the language the app shows.
-func SetHow() string { return In(i18n.Locale()).SetHow() }
-
-// SetHow says "How"
-// in the language of msgs.
-func (msgs Messages) SetHow() string {
-	return Catalog.Format(msgs.locale, "setHow", nil)
-}
-
 // SetPlaySound says "Play a sound"
 // in the language the app shows.
 func SetPlaySound() string { return In(i18n.Locale()).SetPlaySound() }
@@ -3196,44 +2846,14 @@ func (msgs Messages) SetPlaySound() string {
 	return Catalog.Format(msgs.locale, "setPlaySound", nil)
 }
 
-// SetDockBadge says "Badge the Dock icon"
+// SetPlaySoundDetail says "With the notifications programs post (OSC 9, 777 and 99), which show while you aren’t looking at their session."
 // in the language the app shows.
-func SetDockBadge() string { return In(i18n.Locale()).SetDockBadge() }
+func SetPlaySoundDetail() string { return In(i18n.Locale()).SetPlaySoundDetail() }
 
-// SetDockBadge says "Badge the Dock icon"
+// SetPlaySoundDetail says "With the notifications programs post (OSC 9, 777 and 99), which show while you aren’t looking at their session."
 // in the language of msgs.
-func (msgs Messages) SetDockBadge() string {
-	return Catalog.Format(msgs.locale, "setDockBadge", nil)
-}
-
-// SetDockBadgeDetail says "With the number of sessions that need you."
-// in the language the app shows.
-func SetDockBadgeDetail() string { return In(i18n.Locale()).SetDockBadgeDetail() }
-
-// SetDockBadgeDetail says "With the number of sessions that need you."
-// in the language of msgs.
-func (msgs Messages) SetDockBadgeDetail() string {
-	return Catalog.Format(msgs.locale, "setDockBadgeDetail", nil)
-}
-
-// SetDockBounce says "Bounce the Dock icon"
-// in the language the app shows.
-func SetDockBounce() string { return In(i18n.Locale()).SetDockBounce() }
-
-// SetDockBounce says "Bounce the Dock icon"
-// in the language of msgs.
-func (msgs Messages) SetDockBounce() string {
-	return Catalog.Format(msgs.locale, "setDockBounce", nil)
-}
-
-// SetDockBounceDetail says "Once, when a session comes to need you."
-// in the language the app shows.
-func SetDockBounceDetail() string { return In(i18n.Locale()).SetDockBounceDetail() }
-
-// SetDockBounceDetail says "Once, when a session comes to need you."
-// in the language of msgs.
-func (msgs Messages) SetDockBounceDetail() string {
-	return Catalog.Format(msgs.locale, "setDockBounceDetail", nil)
+func (msgs Messages) SetPlaySoundDetail() string {
+	return Catalog.Format(msgs.locale, "setPlaySoundDetail", nil)
 }
 
 // SetTestNotification says "Send a Test Notification"

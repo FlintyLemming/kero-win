@@ -180,23 +180,19 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 		if err := decode(&p); err != nil {
 			return nil, err
 		}
-		id := ""
 		var panes []*pane
 		d.mu.Lock()
 		if s := d.findSessionLocked(p.ID); s != nil {
-			id, panes = s.id, slices.Clone(s.panes)
+			panes = slices.Clone(s.panes)
 		}
 		d.mu.Unlock()
-		d.viewed.Store(&id)
 		for _, pn := range panes {
 			pn.mu.Lock()
-			pn.info.Unread = false
 			dir := pn.info.WorkDir()
 			pn.mu.Unlock()
 			// What the user looks at is up to date.
 			d.git.poke(dir)
 		}
-		d.changed()
 		return true, nil
 
 	case "project.create":

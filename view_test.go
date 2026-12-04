@@ -45,8 +45,8 @@ func testApp(t *testing.T) *App {
 		Sessions: []proto.Session{{
 			ID: "s1", Project: "p1", Name: "demo",
 			Panes: []proto.Pane{
-				{ID: "a", Shell: "fish", Dir: "/tmp", Status: proto.Idle, Progress: -1},
-				{ID: "b", Shell: "zsh", Dir: "/tmp", Status: proto.Idle, Progress: -1},
+				{ID: "a", Shell: "fish", Dir: "/tmp", Status: proto.Idle},
+				{ID: "b", Shell: "zsh", Dir: "/tmp", Status: proto.Idle},
 			},
 			Layout: l.Split("a", "b", "right", 0),
 			Focus:  "a",
@@ -80,7 +80,7 @@ func TestSessionHoverClose(t *testing.T) {
 					a.set.SidebarRows, a.set.ConfirmClose = mode, true
 					other := a.st.Sessions[0]
 					other.ID, other.Name = "s2", "other session"
-					other.Panes = []proto.Pane{{ID: "c", Shell: "fish", Progress: -1}}
+					other.Panes = []proto.Pane{{ID: "c", Shell: "fish"}}
 					other.Layout, other.Focus = nil, "c"
 					a.st.Sessions = append(a.st.Sessions, other)
 					id, remaining := "s2", "s1"
@@ -88,7 +88,7 @@ func TestSessionHoverClose(t *testing.T) {
 						id, remaining = remaining, id
 					}
 					s := a.session(id)
-					s.Name, s.Process, s.Status = "hover target", "claude", proto.Working
+					s.Name, s.Process = "hover target", "claude"
 					tt := ui.NewTester(a.view, 1100, 640)
 					tt.SetDark(dark)
 					tt.Frame()
@@ -136,7 +136,7 @@ func TestSessionHoverClose(t *testing.T) {
 					// A busy session asks first, as Close Session does
 					// (confirm-close).
 					if a.confirm == nil || !a.confirm.open || a.session(id) == nil {
-						t.Fatal("closing a working session did not ask first")
+						t.Fatal("closing a busy session did not ask first")
 					}
 					a.confirm.run()
 					tt.Frame()
@@ -379,42 +379,32 @@ func TestCopyOnSelectToast(t *testing.T) {
 	}
 }
 
-// The sidebar's foot counts what wants a look, each count going to the
-// next session of it, and says nothing while nothing does ($KERO_SHOTS).
+// The sidebar's foot says how the session engine stands while it is not
+// ready, and nothing more once it is, whatever its sessions do
+// ($KERO_SHOTS).
 func TestSidebarFooter(t *testing.T) {
 	a := testApp(t)
-	a.local().conn = connReady
+	a.local().conn = connConnecting
 	tt := ui.NewTester(a.view, 1100, 700)
 	tt.Frame()
-	for _, txt := range tt.Texts() {
-		if strings.Contains(txt, "running") {
-			t.Errorf("the foot still says %q", txt)
-		}
+	if !tt.HasText(locales.StatusConnecting()) {
+		t.Errorf("connecting, the foot says nothing; texts %q", tt.Texts())
 	}
+	a.local().conn = connReady
 	base := a.st.Sessions[0]
-	add := func(id, name string, st proto.Status, unread bool) {
+	for _, id := range []string{"s2", "s3"} {
 		s := base
-		s.ID, s.Name, s.Status, s.Unread = id, name, st, unread
+		s.ID = id
 		a.st.Sessions = append(a.st.Sessions, s)
 	}
-	add("s2", "deploy", proto.Waiting, true)
-	add("s3", "refactor", proto.Working, false)
-	add("s4", "tests", proto.Working, false)
-	add("s5", "docs", proto.Idle, true)
-	tt.Frame()
-	tt.Advance(time.Second)
+	a.st.Sessions[1].Process = "make"
+	a.st.Sessions[2].Status = proto.Exited
 	tt.Frame()
 	shot(t, tt, "sidebar-footer")
-	for label, want := range map[string]string{"1 session needs you": "s2", "2 sessions working": "s3", "1 session done, unseen": "s5"} {
-		a.selected = "s1"
-		tt.Frame()
-		if err := tt.Click(label); err != nil {
-			t.Errorf("no %q in the foot: %v", label, err)
-			continue
-		}
-		tt.Frame()
-		if a.selected != want {
-			t.Errorf("%q went to %s, want %s", label, a.selected, want)
+	before := tt.Texts()
+	for _, txt := range before {
+		if txt == locales.StatusConnecting() || txt == locales.StatusDisconnected() {
+			t.Errorf("connected, the foot still says %q", txt)
 		}
 	}
 }
@@ -476,7 +466,7 @@ func TestQuitAsksWhileProgramsRun(t *testing.T) {
 	if a.quitQuestion() != nil {
 		t.Error("asked to quit for a pane that exited")
 	}
-	a.st.Sessions[0].Panes[1].Status = proto.Working
+	a.st.Sessions[0].Panes[1].Status = proto.Idle
 	a.set.ConfirmClose = false
 	if a.quitQuestion() != nil {
 		t.Error("asked to quit with confirm-close off")
@@ -651,7 +641,7 @@ find:
 func TestNestedSplitKeys(t *testing.T) {
 	a := testApp(t)
 	s := &a.st.Sessions[0]
-	s.Panes = append(s.Panes, proto.Pane{ID: "c", Shell: "bash", Dir: "/tmp", Status: proto.Idle, Progress: -1})
+	s.Panes = append(s.Panes, proto.Pane{ID: "c", Shell: "bash", Dir: "/tmp", Status: proto.Idle})
 	s.Layout = &proto.Layout{Ratio: 0.5, A: &proto.Layout{Pane: "a"},
 		B: &proto.Layout{Row: true, Ratio: 0.5, A: &proto.Layout{Pane: "b"}, B: &proto.Layout{Pane: "c"}}}
 	tt := ui.NewTester(a.view, 1100, 640)
@@ -780,32 +770,27 @@ func TestCommandKeysEditLine(t *testing.T) {
 	}
 }
 
-// A long name in a narrow sidebar ends in an ellipsis: the time beside
-// it, and the ⌘ shortcut in its place, show whole.
-func TestSidebarRowKeepsTime(t *testing.T) {
-	widths := func(name string) (ago, key float32) {
+// A long name in a narrow sidebar ends in an ellipsis: the ⌘ shortcut in
+// the row shows whole.
+func TestSidebarRowKeepsShortcut(t *testing.T) {
+	width := func(name string) float32 {
 		a := testApp(t)
 		a.prefs.SidebarWidth = minSidebar
 		tt := ui.NewTester(a.view, 1100, 640)
 		a.st.Sessions[0].Name = name
-		a.st.Sessions[0].Since = tt.Now().Add(-3 * time.Hour).UnixMilli()
 		tt.Frame()
-		r, ok := tt.Find(locales.AgoHours(3))
-		if !ok {
-			t.Fatalf("%q: no time shown", name)
-		}
 		tt.HoldModifiers(ui.Cmd)
 		tt.Frame()
 		k, ok := tt.Find(actions.Glyphs("CmdOrCtrl+1"))
 		if !ok {
 			t.Fatalf("%q: no shortcut shown", name)
 		}
-		return r.W, k.W
+		return k.W
 	}
-	t0, k0 := widths("demo")
-	t1, k1 := widths("Investigate why the session list truncates long generated titles")
-	if t1 < t0 || k1 < k0 {
-		t.Errorf("with a long name, the time is %g wide (want %g) and the shortcut %g (want %g)", t1, t0, k1, k0)
+	k0 := width("demo")
+	k1 := width("Investigate why the session list truncates long generated titles")
+	if k1 < k0 {
+		t.Errorf("with a long name, the shortcut is %g wide, want %g", k1, k0)
 	}
 }
 
@@ -831,27 +816,22 @@ func TestSidebarSessionCount(t *testing.T) {
 	}
 }
 
-// A detailed row shows, under the session's name, its status message,
-// else its branch and changes, at the whole row's width; a compact one
-// keeps to one line ($KERO_SHOTS).
+// A detailed row shows, under the session's name, its branch and
+// changes, else its folder, at the whole row's width; a compact one keeps
+// to one line ($KERO_SHOTS).
 func TestSidebarRows(t *testing.T) {
 	a := testApp(t)
 	a.local().conn = connReady
 	a.st.Sessions[0].Dir = "/Users/someone/dev/demo"
-	base := a.st.Sessions[0]
-	add := func(id, name string, st proto.Status, msg string, g *proto.GitInfo) {
-		s := base
-		s.ID, s.Name, s.Status, s.Message, s.Git = id, name, st, msg, g
-		a.st.Sessions = append(a.st.Sessions, s)
-	}
-	add("s2", "migrate", proto.Working, "Migrating the\ndatabase", nil)
-	add("s3", "login", proto.Idle, "", &proto.GitInfo{Root: "/tmp/demo", Branch: "fix-login-redirect-after-oauth", Default: "main", Ahead: 2, Files: 3, Added: 40, Removed: 2})
-	a.st.Sessions[1].Progress = 40
+	login := a.st.Sessions[0]
+	login.ID, login.Name = "s2", "login"
+	login.Git = &proto.GitInfo{Root: "/tmp/demo", Branch: "fix-login-redirect-after-oauth", Default: "main", Ahead: 2, Files: 3, Added: 40, Removed: 2}
+	a.st.Sessions = append(a.st.Sessions, login)
 	tt := ui.NewTester(a.view, 1100, 700)
 	tt.Frame()
 	shot(t, tt, "sidebar-rows-detailed")
 	texts := strings.Join(tt.Texts(), "\n")
-	for _, want := range []string{"Migrating the database", "fix-login-redirect-after-oauth ↑2 · 3 files +40 −2", "/Users/someone/dev/demo"} {
+	for _, want := range []string{"fix-login-redirect-after-oauth ↑2 · 3 files +40 −2", "/Users/someone/dev/demo"} {
 		if !strings.Contains(texts, want) {
 			t.Errorf("detailed rows have no %q; texts %q", want, tt.Texts())
 		}
@@ -860,8 +840,8 @@ func TestSidebarRows(t *testing.T) {
 	tt.Frame()
 	shot(t, tt, "sidebar-rows-compact")
 	texts = strings.Join(tt.Texts(), "\n")
-	if strings.Contains(texts, "Migrating the database") {
-		t.Errorf("a compact row shows the message")
+	if strings.Contains(texts, "3 files +40") {
+		t.Errorf("a compact row shows the changes; texts %q", tt.Texts())
 	}
 	if !strings.Contains(texts, "fix-login-redirect-after-oauth") {
 		t.Errorf("a compact row lost its branch; texts %q", tt.Texts())
@@ -870,17 +850,17 @@ func TestSidebarRows(t *testing.T) {
 
 // Each row leads with its lead pane's program; a split session's row has
 // a count of its panes, which lists them under it, each with its program,
-// name, place and status, and a click focuses one ($KERO_SHOTS).
+// name and place, and a click focuses one ($KERO_SHOTS).
 func TestSidebarSplitPanes(t *testing.T) {
 	a := testApp(t)
 	a.local().conn = connReady
 	a.terms["a"], a.terms["b"] = &termEntry{}, &termEntry{}
 	s := &a.st.Sessions[0]
 	s.Name = "auth refactor"
-	s.Panes[0] = proto.Pane{ID: "a", Shell: "zsh", Process: "nvim", Title: "Refactor the auth flow", Dir: "/Users/someone/dev/demo", Status: proto.Working, Progress: -1,
+	s.Panes[0] = proto.Pane{ID: "a", Shell: "zsh", Process: "nvim", Title: "Refactor the auth flow", Dir: "/Users/someone/dev/demo", Status: proto.Idle,
 		Git: &proto.GitInfo{Root: "/Users/someone/dev/demo", Branch: "auth-refactor", Default: "main"}}
-	s.Panes[1] = proto.Pane{ID: "b", Shell: "zsh", Process: "npm", Title: "Review the tests", Dir: "/Users/someone/dev/demo", Status: proto.Waiting, Unread: true, Progress: -1, Message: "Allow running npm test?"}
-	s.Panes = append(s.Panes, proto.Pane{ID: "c", Shell: "zsh", Process: "bun", Runtime: "bun", Dir: "/Users/someone/dev/demo/web", Status: proto.Idle, Progress: -1})
+	s.Panes[1] = proto.Pane{ID: "b", Shell: "zsh", Process: "npm", Title: "Review the tests", Dir: "/Users/someone/dev/demo", Status: proto.Idle}
+	s.Panes = append(s.Panes, proto.Pane{ID: "c", Shell: "zsh", Process: "bun", Runtime: "bun", Dir: "/Users/someone/dev/demo/web", Status: proto.Idle})
 	var l *proto.Layout
 	s.Layout = l.Split("a", "b", "right", 0).Split("b", "c", "down", 0)
 	s.Pane = s.Panes[proto.Lead(s.Panes, s.Focus)]
@@ -891,8 +871,8 @@ func TestSidebarSplitPanes(t *testing.T) {
 		n.ID, n.Name, n.Panes, n.Layout, n.Pane, n.Lead, n.Focus = id, name, []proto.Pane{p}, nil, p, p.ID, p.ID
 		a.st.Sessions = append(a.st.Sessions, n)
 	}
-	add("s2", "docs", proto.Pane{ID: "d", Shell: "zsh", Dir: "/Users/someone/dev/demo", Status: proto.Idle, Progress: -1})
-	add("s3", "build", proto.Pane{ID: "e", Shell: "zsh", Process: "make", Dir: "/Users/someone/dev/demo", Status: proto.Working, Progress: -1})
+	add("s2", "docs", proto.Pane{ID: "d", Shell: "zsh", Dir: "/Users/someone/dev/demo", Status: proto.Idle})
+	add("s3", "build", proto.Pane{ID: "e", Shell: "zsh", Dir: "/Users/someone/dev/demo", Status: proto.Exited, ExitCode: 2})
 	tt := ui.NewTester(a.view, 1100, 640)
 	tt.Frame()
 	// The pane's header shows its name too: the sidebar adds one.

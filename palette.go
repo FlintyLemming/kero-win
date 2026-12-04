@@ -225,7 +225,11 @@ func (a *App) paletteView(c *ui.Context, pal *palette) {
 				row.Children(func() {
 					switch kind {
 					case paletteSession:
-						statusIcon(c, pal, it.session.Status, it.session.Unread, 14)
+						if it.session.Status == proto.Exited {
+							exitedIcon(c, pal, 14)
+						} else {
+							ui.Icon(c, programIcon(&it.session.Pane)).Size(14, 14).TextColor(programColor(pal, &it.session.Pane))
+						}
 					default:
 						ui.Icon(c, returnIcon).Size(14, 14).TextColor(pal.textFaint)
 					}
