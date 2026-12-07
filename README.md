@@ -4,7 +4,7 @@
 
 - **上游仓库（`Upstream`）**：`https://github.com/egoist/kero`
 - **自用分支（`main`）**：在跟踪上游代码的基础上维护本地定制补丁，定期手动同步 `Upstream/main`
-- **当前版本**：`2.1.36-patch.2026120421`（基于上游 `2.1.36` / commit `0ed22c5`）
+- **当前版本**：`2.1.36-patch.2026120714`（基于上游 `2.1.36` / commit `0ed22c5`）
 
 详细改动明细、涉及文件与上游同步流程见 [修改台账（PATCHES.md）](PATCHES.md)。
 

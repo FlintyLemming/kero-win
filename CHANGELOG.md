@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.36-patch.2026120714
+
+- On Windows, new tabs, splits, Quick Terminal, and restarted or restored
+  panes now pick up the latest system and user environment variables
+  (including `PATH`), so tools or shells installed via `winget` and
+  environment changes in System Settings take effect without quitting
+  and restarting Kero.
+
 ## 2.1.36-patch.2026120421
 
 Based on upstream Kero 2.1.36, without its coding-agent, remote-host and
