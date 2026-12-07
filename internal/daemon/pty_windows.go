@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -193,7 +194,8 @@ func (p *ptyProc) spawn(o ptyOptions) error {
 	si.Flags = windows.STARTF_USESTDHANDLES
 	si.StdInput, si.StdOutput, si.StdErr = windows.InvalidHandle, windows.InvalidHandle, windows.InvalidHandle
 
-	cmdline, err := windows.UTF16PtrFromString(commandLine(o.Path, o.Args))
+	exe := resolveExecutable(o.Path, o.Env)
+	cmdline, err := windows.UTF16PtrFromString(commandLine(exe, o.Args))
 	if err != nil {
 		return err
 	}
@@ -365,15 +367,117 @@ func commandLine(path string, args []string) string {
 }
 
 // environmentBlock encodes env as CreateProcess takes it: NUL-terminated
-// UTF-16 strings, then another NUL.
+// UTF-16 strings sorted alphabetically by variable name in case-insensitive
+// ordinal Unicode order, then another NUL. Malformed entries (missing '=',
+// empty name, or embedded NUL) are skipped.
 func environmentBlock(env []string) []uint16 {
-	var b []uint16
+	type entry struct {
+		kv  string
+		key []uint16
+	}
+	entries := make([]entry, 0, len(env))
 	for _, kv := range env {
-		b = append(b, utf16.Encode([]rune(kv))...)
+		if strings.IndexByte(kv, 0) >= 0 {
+			continue
+		}
+		k, _, ok := strings.Cut(kv, "=")
+		if !ok || k == "" {
+			continue
+		}
+		entries = append(entries, entry{
+			kv:  kv,
+			key: utf16.Encode([]rune(strings.ToUpper(k))),
+		})
+	}
+	slices.SortStableFunc(entries, func(a, b entry) int {
+		return slices.Compare(a.key, b.key)
+	})
+	var b []uint16
+	for _, e := range entries {
+		b = append(b, utf16.Encode([]rune(e.kv))...)
 		b = append(b, 0)
 	}
 	if len(b) == 0 {
 		b = append(b, 0)
 	}
 	return append(b, 0)
+}
+
+// resolveExecutable resolves a bare executable name against env's PATH and
+// PATHEXT so newly installed shells/tools missing from this process's stale
+// PEB PATH still launch cleanly via CreateProcess. Paths that already include
+// a separator or volume, or cannot be found, are returned unchanged.
+func resolveExecutable(path string, env []string) string {
+	if path == "" || path == "." || path == ".." || strings.ContainsAny(path, `:\/`) || strings.IndexByte(path, 0) >= 0 || len(env) == 0 {
+		return path
+	}
+	pathVal := envLookup(env, "PATH")
+	if pathVal == "" {
+		return path
+	}
+	exts := pathExts(envLookup(env, "PATHEXT"))
+	for _, dir := range filepath.SplitList(pathVal) {
+		if dir == "" {
+			continue
+		}
+		if found, ok := findExecutableInDir(filepath.Join(dir, path), exts); ok {
+			return found
+		}
+	}
+	return path
+}
+
+func envLookup(env []string, key string) string {
+	for i := len(env) - 1; i >= 0; i-- {
+		if k, v, ok := strings.Cut(env[i], "="); ok && strings.EqualFold(k, key) {
+			return v
+		}
+	}
+	return ""
+}
+
+func pathExts(raw string) []string {
+	if raw == "" {
+		return []string{".com", ".exe", ".bat", ".cmd"}
+	}
+	var exts []string
+	for _, e := range strings.Split(raw, ";") {
+		e = strings.TrimSpace(e)
+		if e == "" {
+			continue
+		}
+		if e[0] != '.' {
+			e = "." + e
+		}
+		exts = append(exts, strings.ToLower(e))
+	}
+	if len(exts) == 0 {
+		return []string{".com", ".exe", ".bat", ".cmd"}
+	}
+	return exts
+}
+
+func findExecutableInDir(candidate string, exts []string) (string, bool) {
+	if hasPathExt(candidate) && isExecutableFile(candidate) {
+		return candidate, true
+	}
+	for _, ext := range exts {
+		if f := candidate + ext; isExecutableFile(f) {
+			return f, true
+		}
+	}
+	return "", false
+}
+
+func hasPathExt(file string) bool {
+	i := strings.LastIndex(file, ".")
+	if i < 0 {
+		return false
+	}
+	return strings.LastIndexAny(file, `:\/`) < i
+}
+
+func isExecutableFile(path string) bool {
+	st, err := os.Stat(path)
+	return err == nil && !st.IsDir()
 }

@@ -47,6 +47,7 @@
 | P014 | 已应用 | 2026-12-04 | `6149fe9` | 功能精简 | 移除会话状态系统（运行中 / 等待你 / 出错 / 完成未查看、标题 Spinner 与 OSC `7501` 判定、状态通知与 Dock 角标、`session.attention`、各处状态图标与对勾），只保留 Shell 退出标记；兼容旧配置并清理残留的 Agent 文档 |
 | P015 | 已应用 | 2026-12-04 | `e0d3c0a` | UI 与会话创建 | 顶部标签栏新建按钮改为 Windows Terminal 式拆分按钮 `+ \| ⌄`：下拉菜单列出带图标与 `Ctrl+Shift+1..9` 的 Shell（默认 Shell 加粗）及设置 / 命令面板 / 关于；右键 `+` 改为同一菜单；新增 `Ctrl+Shift+1..9` 按序新建 Shell 标签页 |
 | P016 | 已应用 | 2026-12-04 | 待提交 | 上游同步 | 合并上游 `v2.1.36`（`09eb1d4..0ed22c5`），只取终端相关改动：MyGo 升级、`font-zoom`、Files 行菜单（上游“发送给智能体”改为“在窗格中插入路径”）、帧读写内存优化与 `KERO_HEAP_PROFILE`；不合入 CodeBuddy / PiG、Dock 角标模式与远程主机 glibc 检查；版本升至 `2.1.36-patch.2026120421` |
+| P017 | 已应用 | 2026-12-07 | 待提交 | Windows 环境适配 | Windows 下新建标签页 / 分屏 / Quick Terminal / 重启或恢复窗格时通过 `CreateEnvironmentBlock` 实时读取最新系统与用户环境变量（无需彻底退出重启 Kero），修复大小写不敏感过滤与 `LANG` 判定，规范环境块排序，并优先按子进程最新 `PATH` 解析裸可执行文件名 |
 
 ---
 
@@ -402,6 +403,32 @@
   - `locales/*.json` 中的 `filesInsertPath` 是本分支改名后的键；上游若修改 `filesSendToAgent` 的文案，保持本分支的中性文案，不恢复“智能体”措辞，合并后重新运行 `go tool mygo generate`。
   - 保留 `main.go` 中的 `heapdump.Enable()` / `heapdump.Dump()`；上游对 `daemon.Run` 中 heapdump 的改动不要合入（引擎在应用进程内）。
   - 合并 `internal/proto/frame.go` 与 `internal/daemon/session.go` 时保留 `FrameReader`、`GetFrame` / `PutFrame` 及 `attachment` 中的归还；若修改 `pipe.go` 使 `Write` 不再复制数据，需同时去掉 `attachment.write` 中的 `PutFrame`。
+
+### P017：Windows 下新建窗格自动加载最新系统与用户环境变量
+
+- **日期**：2026-12-07
+- **目的**：Kero 在 Windows 上采用单实例锁 + 常驻系统托盘 + 进程内会话引擎（P013），`Daemon.environment` 原先直接复制 `os.Environ()`（进程启动时冻结的 PEB 环境块）。当用户用 `winget` 安装新工具或在系统设置中更新环境变量后，新建 PowerShell 7 等标签页仍拿到旧 `PATH` / 环境变量，必须彻底退出托盘中的 Kero 再重开才能生效。本项改为在每次启动窗格时按需从 Windows 用户令牌重建最新环境块（与 Windows Terminal 默认行为一致）。
+- **改动清单**：
+  1. **按需获取 Windows 最新环境块（新增 `internal/daemon/env_windows.go`、`internal/daemon/env_other.go`）**：
+     - `env_windows.go` 新增 `freshWindowsEnvironment()`：显式以 `windows.TOKEN_QUERY | windows.TOKEN_DUPLICATE` 调用 `windows.OpenProcessToken`（避免 `GetCurrentProcessToken` / `OpenCurrentProcessToken` 仅带 `TOKEN_QUERY` 导致 `CreateEnvironmentBlock` 静默丢失 `USERNAME` / `USERDOMAIN`），调用 `tok.Environ(false)` 获取当前用户的最新 Machine + User + Volatile 环境块并 `defer tok.Close()`；
+     - `baseEnvironment()` 通过 `resolveBaseEnvironment` 在失败或空块时安全回退到 `os.Environ()`；非 Windows 平台（`env_other.go`）直接返回 `os.Environ()`；
+     - 新增 `lookPathFresh` 供 `userShell()` 在 Windows 下优先从最新 `PATH` 解析配置中的裸 Shell 名。
+  2. **窗格环境构建修复（`internal/daemon/daemon.go`）**：
+     - `Daemon` 新增仅用于测试注入的 `baseEnv func() ([]string, error)`；
+     - `Daemon.environment()` 改为基于 `baseEnvironment()`（或 `d.baseEnv`）构造，保留优先级：`fresh base` → 过滤黑名单 → Kero 终端变量 → `settings.Load().Env` → `extra`；
+     - `stripEnvKey` 在 Windows 下按大小写不敏感匹配黑名单及前缀，并补充过滤 `WT_SESSION` 与 `WT_PROFILE_ID`；跳过缺失 `=`、空键名（含回退时的 `=C:=...` 隐藏盘符变量）或含 `\x00` 的异常项；
+     - `LANG` / `LC_ALL` / `LC_CTYPE`（以及非 Windows 的 `PATH` 兜底）改为检查已构造的 `env` 切片（Windows 下大小写不敏感），不再读取可能过期的 `os.Getenv`；
+     - `userShell()` 解析配置中的裸 Shell 名称时先查 `lookPathFresh`，再回退 `exec.LookPath`。
+  3. **ConPTY 环境块排序与子进程 `PATH` 解析（`internal/daemon/pty_windows.go`）**：
+     - `environmentBlock()` 跳过格式非法或含 `\x00` 的条目，并按变量名大写 UTF-16 序（case-insensitive ordinal Unicode order）稳定排序以符合 Win32 `CreateProcessW`（`CREATE_UNICODE_ENVIRONMENT`）要求，且不修改调用方切片；
+     - 新增 `resolveExecutable(path, env)`，在 `ptyProc.spawn()` 中当 `o.Path` 不含路径分隔符或盘符时优先依据子进程 `o.Env` 中的 `PATH` / `PATHEXT` 解析（跳过同名目录、支持带引号的 `PATH` 目录，找不到时原样回退），避免新安装的 Shell 因不在父进程旧 PEB `PATH` 中而无法启动。
+  4. **测试（新增 `internal/daemon/env_test.go`、`internal/daemon/env_windows_test.go`）**：
+     - `env_test.go` 覆盖同一 `Daemon` 连续创建窗格模拟 `winget` 更新（新增 `Path` 项、新增/修改/删除变量）、大小写不敏感黑名单与覆盖、异常条目过滤、优先级（base < Kero < `settings.Env` < `extra`）、`LANG`/`LC_ALL`/`LC_CTYPE` 读取已构造环境而非 PEB，以及错误/空块回退至 `os.Environ()`；
+     - `env_windows_test.go` 覆盖真机只读 `freshWindowsEnvironment()`（断言含 `SystemRoot`、`ComSpec`、`Path`、`USERPROFILE`、`TEMP`、`USERNAME`、`USERDOMAIN`）、隔离父进程旧 PEB 变量、16×10 并发 `-race` 校验、`environmentBlock()` 排序与 UTF-16/双 NUL 校验、`resolveExecutable()` 边界用例，以及 ConPTY 端到端启动验证。
+- **同步上游时的冲突处理原则**：
+  - `internal/daemon/env_windows.go`、`env_other.go`、`env_test.go`、`env_windows_test.go` 为独立新增文件；
+  - 合并 `internal/daemon/daemon.go` 时保留 `Daemon.baseEnv`、`resolveBaseEnvironment`、`stripEnvKey`、`Daemon.environment` 的 `baseEnvironment()` 入口与 `getenv` 判定，以及 `userShell()` 中的 `lookPathFresh`；若上游在 `environment` 中新增剥离键或注入变量，并入 `stripEnvKey` / `set` 即可；
+  - 合并 `internal/daemon/pty_windows.go` 时保留 `spawn` 中的 `resolveExecutable(o.Path, o.Env)` 与 `environmentBlock` 的排序及校验逻辑；若上游改用自带的环境刷新实现，需核对其是否使用 `TOKEN_QUERY | TOKEN_DUPLICATE` 以防丢失 `USERNAME` / `USERDOMAIN`。
 
 ---
 

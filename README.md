@@ -147,6 +147,11 @@
   - **内存优化**：会话输出帧的读写复用缓冲区、控制消息只解析一次，持续输出时分配更少内存；设置环境变量 `KERO_HEAP_PROFILE=1` 后，Kero 退出时在临时目录写出 `heap-<pid>.pprof` 与 `heap-<pid>.stats`，用于排查内存占用。
 - **未合入**：CodeBuddy Code / PiG Agent 支持、Dock 角标计数模式（`dock-badge`）、远程主机安装前的 glibc 版本检查。
 
+### 17. Windows 下新建标签页 / 窗格自动加载最新系统与用户环境变量
+
+- **无需重启 Kero 即可生效**：在 Windows 上通过 `winget` 安装 CLI 工具或在系统设置中修改 / 删除环境变量（含 `PATH`）后，直接新建标签页（PowerShell 7 / Windows PowerShell / 命令提示符 / Git Bash / WSL）、分屏、打开 Quick Terminal 或重启窗格即可立即获得最新的系统、用户与易失环境变量，无需先彻底退出托盘中的 Kero 进程再重启。
+- **行为与细节**：每次启动窗格时通过 Win32 `CreateEnvironmentBlock(token, false)`（以 `TOKEN_QUERY | TOKEN_DUPLICATE` 显式打开当前进程令牌，异常或空块时回退到 `os.Environ()`）重建当前用户的最新环境块，再按优先级叠加 Kero 终端变量、配置 `env` 与窗格附加变量；同时修复 Windows 下大小写不敏感的环境键过滤（含 `WT_SESSION` / `WT_PROFILE_ID`）与 `LANG` / `LC_ALL` / `LC_CTYPE` 判定，按 `CreateProcessW` 要求对环境块排序，并优先依据子进程最新 `PATH` / `PATHEXT` 解析裸可执行文件名。
+
 
 为了在定期同步上游的同时清晰标识每次自用构建，并兼容 `mygo` 与 `.github/workflows/release.yml` 的格式校验，版本与 Tag 统一采用：
 

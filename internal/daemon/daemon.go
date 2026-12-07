@@ -64,6 +64,10 @@ type Daemon struct {
 	saveMu    sync.Mutex
 	closed    bool
 	closeOnce sync.Once
+
+	// baseEnv, when non-nil (in tests), overrides the base OS environment
+	// fetcher used by Daemon.environment.
+	baseEnv func() ([]string, error)
 }
 
 // ErrRunning is Start's error while another engine has Kero's directory:
@@ -385,30 +389,75 @@ func gitPath(dir, path string) string {
 // terminal plugin's libghostty-vt, is built from (its build.zig.zon).
 const ghosttyVersion = "1.3.2-dev"
 
-func (d *Daemon) environment(sid, pid, shell string, extra []string) []string {
-	env := make([]string, 0, len(os.Environ())+8)
-	for _, kv := range os.Environ() {
-		k, _, _ := strings.Cut(kv, "=")
-		switch {
-		case k == "TERM_PROGRAM", k == "TERM_PROGRAM_VERSION", k == "TERM_SESSION_ID",
-			k == "ITERM_SESSION_ID", k == "WINDOWID", k == "KITTY_WINDOW_ID", k == "LC_TERMINAL", k == "LC_TERMINAL_VERSION",
-			k == "KERO_SOCKET", k == "KERO_SESSION", k == "KERO_PANE", k == "KERO_HOST", k == "KERO_ZDOTDIR", k == "INVOCATION_ID", k == "MYGO_GHOSTTY_VT", k == "TMUX", k == "TMUX_PANE",
-			strings.HasPrefix(k, "GHOSTTY_"),
-			strings.HasPrefix(k, "VSCODE_"), strings.HasPrefix(k, "__CF"), k == "XPC_SERVICE_NAME":
-			continue
+func resolveBaseEnvironment(fetch func() ([]string, error)) []string {
+	if fetch != nil {
+		if env, err := fetch(); err == nil && len(env) > 0 {
+			return env
 		}
-		env = append(env, kv)
 	}
+	return os.Environ()
+}
+
+func stripEnvKey(k string) bool {
+	if runtime.GOOS == "windows" {
+		k = strings.ToUpper(k)
+	}
+	switch k {
+	case "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "TERM_SESSION_ID",
+		"ITERM_SESSION_ID", "WINDOWID", "KITTY_WINDOW_ID", "LC_TERMINAL", "LC_TERMINAL_VERSION",
+		"WT_SESSION", "WT_PROFILE_ID",
+		"KERO_SOCKET", "KERO_SESSION", "KERO_PANE", "KERO_HOST", "KERO_ZDOTDIR",
+		"INVOCATION_ID", "MYGO_GHOSTTY_VT", "TMUX", "TMUX_PANE", "XPC_SERVICE_NAME":
+		return true
+	}
+	return strings.HasPrefix(k, "GHOSTTY_") || strings.HasPrefix(k, "VSCODE_") || strings.HasPrefix(k, "__CF")
+}
+
+func (d *Daemon) environment(sid, pid, shell string, extra []string) []string {
+	var base []string
+	if d != nil && d.baseEnv != nil {
+		base = resolveBaseEnvironment(d.baseEnv)
+	} else {
+		base = baseEnvironment()
+	}
+	sameKey := func(a, b string) bool {
+		return a == b || runtime.GOOS == "windows" && strings.EqualFold(a, b)
+	}
+	env := make([]string, 0, len(base)+8)
 	set := func(kv string) {
-		k, _, _ := strings.Cut(kv, "=")
+		if strings.IndexByte(kv, 0) >= 0 {
+			return
+		}
+		k, _, ok := strings.Cut(kv, "=")
+		if !ok || k == "" {
+			return
+		}
 		for i, e := range env {
 			// Windows' names are of any case: its PATH is "Path".
-			if ek, _, _ := strings.Cut(e, "="); ek == k || runtime.GOOS == "windows" && strings.EqualFold(ek, k) {
+			if ek, _, _ := strings.Cut(e, "="); sameKey(ek, k) {
 				env[i] = kv
 				return
 			}
 		}
 		env = append(env, kv)
+	}
+	getenv := func(key string) string {
+		for _, e := range env {
+			if ek, ev, ok := strings.Cut(e, "="); ok && sameKey(ek, key) {
+				return ev
+			}
+		}
+		return ""
+	}
+	for _, kv := range base {
+		if strings.IndexByte(kv, 0) >= 0 {
+			continue
+		}
+		k, _, ok := strings.Cut(kv, "=")
+		if !ok || k == "" || stripEnvKey(k) {
+			continue
+		}
+		set(kv)
 	}
 	set("TERM=xterm-256color")
 	set("COLORTERM=truecolor")
@@ -424,16 +473,14 @@ func (d *Daemon) environment(sid, pid, shell string, extra []string) []string {
 	if runtime.GOOS != "windows" || posixShell(shellName(shell)) {
 		set("SHELL=" + shell)
 	}
-	if os.Getenv("LANG") == "" && os.Getenv("LC_ALL") == "" && os.Getenv("LC_CTYPE") == "" {
+	if getenv("LANG") == "" && getenv("LC_ALL") == "" && getenv("LC_CTYPE") == "" {
 		set("LANG=en_US.UTF-8")
 	}
-	if os.Getenv("PATH") == "" && runtime.GOOS != "windows" {
+	if getenv("PATH") == "" && runtime.GOOS != "windows" {
 		set("PATH=/usr/bin:/bin:/usr/sbin:/sbin")
 	}
 	for _, kv := range settings.Load().Env {
-		if strings.Contains(kv, "=") {
-			set(kv)
-		}
+		set(kv)
 	}
 	for _, kv := range extra {
 		set(kv)
@@ -450,6 +497,9 @@ func userShell() string {
 		}
 		// A name on PATH, as "pwsh" or "bash" on Windows.
 		if !strings.ContainsAny(sh, `/\`) {
+			if p, ok := lookPathFresh(sh); ok {
+				return p
+			}
 			if p, err := exec.LookPath(sh); err == nil {
 				return p
 			}
