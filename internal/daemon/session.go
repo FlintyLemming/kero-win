@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -27,8 +28,12 @@ type pane struct {
 	shell string // per-project shell override; "" uses userShell()
 	// projectCmd tells that the pane takes its project's default command,
 	// as a new session given no command does (Daemon.create), which a
-	// restore runs again (restorePane). Set before the pane is shared.
+	// restore or in-place reconnect runs again. Set before the pane is shared.
 	projectCmd bool
+
+	// respawnMu serializes respawns so a restart's checks and swap are not
+	// interleaved with another respawn.
+	respawnMu sync.Mutex
 
 	// mu guards the fields below, and orders the output the emulator and
 	// the clients get with clients attaching. The emulator's callbacks
@@ -47,7 +52,24 @@ type pane struct {
 	stamp    uint64
 	shellPID int
 	fgPGID   int
+	// fgActive says whether the last tick saw a foreground program.
+	fgActive bool
 	cwdAt    time.Time
+	// extraEnv is the pane's environment passed when created, reused on
+	// respawn.
+	extraEnv []string
+	// marksExit says whether the running shell emits OSC 133;D after its
+	// startup command. isWSL marks a WSL shell whose command exit cannot be
+	// observed from Windows.
+	marksExit bool
+	isWSL     bool
+	// startedAt is when proc was spawned; reconnectReady caches the last
+	// CanReconnect value seen by tick or sessionInfo.
+	startedAt time.Time
+	// ranCommand says whether proc was started with a command, whose end
+	// a shell without exit marks does not tell.
+	ranCommand     bool
+	reconnectReady bool
 
 	dirty bool // output since the history on disk
 	// osc finds OSC 133 in the output.
@@ -122,25 +144,85 @@ func newPane(d *Daemon, sid string, info proto.Pane) (*pane, error) {
 
 // start starts the shell, running command first when set.
 func (s *pane) start(command []string, env []string) error {
-	spec := resolveShell(s.shell)
+	s.respawnMu.Lock()
+	defer s.respawnMu.Unlock()
+	s.mu.Lock()
+	s.extraEnv = slices.Clone(env)
+	s.mu.Unlock()
+	// Keep the command recorded by the caller: a restored pane with its
+	// own command starts a plain shell while retaining that command.
+	return s.respawnLocked(command, true, "")
+}
+
+// reconnectTerminalReset leaves modes a previous program may have left
+// behind (alternate screen, mouse/focus/bracketed-paste reporting, hidden
+// cursor) before the reconnect banner and the new shell draw on the primary
+// screen. 1047l (not 1049l) returns to the primary screen without clearing it
+// when the pane is already there.
+const reconnectTerminalReset = "\x1b[?1047l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1006l\x1b[?2004l\x1b[?25h\x1b[0m"
+
+// formatCommand renders a command for a reconnect banner.
+func formatCommand(command []string) string {
+	if len(command) == 0 {
+		return ""
+	}
+	if len(command) == 1 {
+		return command[0]
+	}
+	return strings.Join(command, " ")
+}
+
+// respawn starts a new PTY process for the pane, replacing any current one
+// atomically under s.mu while keeping the terminal emulator and attached
+// clients intact. When banner is non-empty, a safe terminal reset and the dim
+// banner are written before the new process's output is pumped.
+func (s *pane) respawn(command []string, banner string) error {
+	s.respawnMu.Lock()
+	defer s.respawnMu.Unlock()
+	return s.respawnLocked(command, false, banner)
+}
+
+// respawnLocked is respawn with respawnMu held; preserveCommand keeps the
+// pane's recorded Command instead of replacing it with command.
+func (s *pane) respawnLocked(command []string, preserveCommand bool, banner string) error {
+	// Snapshot the fields needed to launch startPTY before releasing s.mu,
+	// since spawning can block (ConPTY/process startup).
+	s.mu.Lock()
+	if s.closed || s.term == nil {
+		s.mu.Unlock()
+		return fmt.Errorf("session %s is closed", s.info.ID)
+	}
+	id := s.info.ID
+	dir := s.info.Dir
+	cols, rows := s.info.Cols, s.info.Rows
+	cellW, cellH := s.cellW, s.cellH
+	shellOverride := s.shell
+	extraEnv := slices.Clone(s.extraEnv)
+	s.mu.Unlock()
+
+	spec := resolveShell(shellOverride)
 	shell := spec.exe
 	name := spec.name
 	zdot := ""
-	if spec.wsl == "" && name == "zsh" {
+	if spec.wsl == "" && name == "zsh" && s.d != nil {
 		zdot = s.d.zshDir()
 	}
 	args := shellSpecArgs(spec, zdot, command)
+	env := extraEnv
 	if zdot != "" {
 		env = append(env[:len(env):len(env)], zshEnv(zdot)...)
 	}
-	dir := s.info.Dir
 	if st, err := os.Stat(dir); dir == "" || err != nil || !st.IsDir() {
 		dir = proto.Home()
 	}
+	ptyEnv := env
+	if s.d != nil {
+		ptyEnv = s.d.environment(s.sid, id, shell, env)
+	}
 	proc, err := startPTY(ptyOptions{
 		Path: shell, Args: args, Dir: dir,
-		Env:  s.d.environment(s.sid, s.info.ID, shell, env),
-		Cols: s.info.Cols, Rows: s.info.Rows,
+		Env:  ptyEnv,
+		Cols: cols, Rows: rows,
 		// The pane's terminal answers the console's question of where
 		// its cursor is: under a restored pane's history.
 		InheritCursor: true,
@@ -148,16 +230,53 @@ func (s *pane) start(command []string, env []string) error {
 	if err != nil {
 		return err
 	}
+
 	s.mu.Lock()
+	if s.closed || s.term == nil {
+		s.mu.Unlock()
+		closeProc(proc)
+		return fmt.Errorf("session %s is closed", id)
+	}
+	old := s.proc
+	marksExit := marksExitSpec(spec)
 	s.proc = proc
 	s.shellPID = proc.PID()
+	s.marksExit = marksExit
+	s.isWSL = spec.wsl != ""
+	s.startedAt = time.Now()
+	s.ranCommand = len(command) > 0
 	s.info.PID = s.shellPID
 	s.info.Dir = dir
 	s.info.Shell = name
+	if !preserveCommand {
+		s.info.Command = slices.Clone(command)
+	}
 	s.info.CommandExit = nil
-	s.awaiting = len(command) > 0 && marksExitSpec(spec)
+	s.info.ExitCode = 0
+	s.info.Process, s.info.ProcessDir, s.info.Runtime = "", "", ""
+	s.fgPGID, s.fgActive = 0, false
+	s.reconnectReady = false
+	s.osc = oscScanner{}
+	s.awaiting = len(command) > 0 && marksExit
+	// Catch up a resize that happened while startPTY ran outside s.mu.
+	if s.info.Cols != cols || s.info.Rows != rows || s.cellW != cellW || s.cellH != cellH {
+		proc.Resize(s.info.Cols, s.info.Rows, s.cellW, s.cellH)
+	}
+	if banner != "" {
+		s.term.Feed([]byte(reconnectTerminalReset + "\x1b[0;2m" + banner + "\x1b[0m\r\n"))
+		s.dirty = true
+	}
+	s.setStatus(proto.Idle)
+	s.frame()
 	s.mu.Unlock()
+
+	if old != nil {
+		closeProc(old)
+	}
 	go s.pump(proc)
+	if s.d != nil {
+		s.d.changed()
+	}
 	return nil
 }
 
@@ -167,7 +286,7 @@ func (s *pane) pump(proc *ptyProc) {
 	for {
 		n, err := proc.Read(buf)
 		if n > 0 {
-			s.output(buf[:n])
+			s.outputProc(proc, buf[:n])
 		}
 		if err != nil {
 			break
@@ -183,9 +302,16 @@ func (s *pane) pump(proc *ptyProc) {
 }
 
 func (s *pane) output(p []byte) {
+	s.outputProc(nil, p)
+}
+
+// outputProc feeds output from proc into the terminal; when proc is non-nil
+// and no longer the pane's current process after an in-place respawn, trailing
+// output from the old process is dropped.
+func (s *pane) outputProc(proc *ptyProc, p []byte) {
 	now := time.Now()
 	s.mu.Lock()
-	if s.closed {
+	if s.closed || proc != nil && s.proc != proc {
 		s.mu.Unlock()
 		return
 	}
@@ -236,6 +362,10 @@ func (s *pane) wake() {
 
 // tick follows the foreground program and the shell's directory.
 func (s *pane) tick(now time.Time) bool {
+	var projectCmd string
+	if s.d != nil {
+		projectCmd = s.d.projectCommand(s.sid)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed || s.proc == nil || s.info.Status == proto.Exited {
@@ -244,8 +374,13 @@ func (s *pane) tick(now time.Time) bool {
 	changed := false
 	pg := s.proc.Foreground()
 	s.fgPGID = pg
+	fgActive := pg != 0 && pg != s.shellPID
+	if fgActive != s.fgActive {
+		s.fgActive = fgActive
+		changed = true
+	}
 	proc, runtime := "", ""
-	if pg != 0 && pg != s.shellPID {
+	if fgActive {
 		proc = procName(pg)
 		if proc == "node" || proc == "bun" || proc == "python" || proc == "python3" || proc == "deno" {
 			// A script: name it by the script, as "vite", not "node".
@@ -281,6 +416,10 @@ func (s *pane) tick(now time.Time) bool {
 			changed = true
 			s.d.git.poke(s.info.WorkDir())
 		}
+	}
+	if cr := s.canReconnectLocked(projectCmd, now); cr != s.reconnectReady {
+		s.reconnectReady = cr
+		changed = true
 	}
 	return changed
 }
@@ -484,6 +623,52 @@ func (s *pane) frame() {
 	}
 }
 
+// noExitMarkGrace is how long a shell that does not emit OSC 133;D (such as
+// cmd.exe) must have been running before an empty foreground is treated as a
+// settled local prompt for live reconnect, avoiding killing a freshly-starting
+// command or shell.
+const noExitMarkGrace = time.Second
+
+// resolvedCommandLocked returns the command the pane runs on restart or
+// reconnect: its workspace's current default command when it follows it, else
+// its own recorded startup command, else nil. projectCmd is the pane's
+// session's current workspace default command. s.mu is held.
+func (s *pane) resolvedCommandLocked(projectCmd string) []string {
+	if s.projectCmd {
+		if projectCmd != "" {
+			return []string{projectCmd}
+		}
+		return nil
+	}
+	if len(s.info.Command) > 0 {
+		return slices.Clone(s.info.Command)
+	}
+	return nil
+}
+
+// canReconnectLocked reports whether the pane is at a local shell prompt with
+// no foreground program, after its startup/project command exited, so it can
+// be reconnected in-place. projectCmd is the session's current workspace
+// default command; s.mu is held.
+func (s *pane) canReconnectLocked(projectCmd string, now time.Time) bool {
+	if s.closed || s.term == nil || s.proc == nil || s.info.Status != proto.Idle {
+		return false
+	}
+	if len(s.resolvedCommandLocked(projectCmd)) == 0 {
+		return false
+	}
+	if s.info.Process != "" || s.info.Runtime != "" || s.fgActive {
+		return false
+	}
+	if s.marksExit {
+		return !s.awaiting && s.info.CommandExit != nil
+	}
+	if s.isWSL || !s.ranCommand {
+		return false
+	}
+	return s.startedAt.IsZero() || now.Sub(s.startedAt) >= noExitMarkGrace
+}
+
 // exited ends the session as its shell exits: a shell the user exited
 // closes it, as a terminal's tab closes; one that failed stays, with its
 // output, until the user closes or restarts it.
@@ -497,6 +682,8 @@ func (s *pane) exited(proc *ptyProc) {
 	s.proc = nil
 	s.info.ExitCode = code
 	s.info.Process, s.info.Runtime, s.info.PID = "", "", 0
+	s.fgPGID, s.fgActive = 0, false
+	s.reconnectReady = false
 	if code == 0 {
 		s.mu.Unlock()
 		s.d.removePane(s.info.ID)
@@ -510,24 +697,104 @@ func (s *pane) exited(proc *ptyProc) {
 	s.d.changed()
 }
 
-// restart starts a shell again in a session that exited.
+// restart re-runs the pane's command in-place. An exited pane starts again in
+// the same terminal (plain shell when no command resolves). A running shell
+// with a startup/project command reconnects only when it is safely at a local
+// prompt with no foreground program and its startup command has finished.
 func (s *pane) restart() error {
+	s.respawnMu.Lock()
+	defer s.respawnMu.Unlock()
+
+	var projectCmd string
+	if s.d != nil {
+		projectCmd = s.d.projectCommand(s.sid)
+	}
+
 	s.mu.Lock()
-	if s.proc != nil || s.term == nil {
+	if s.closed || s.term == nil {
 		s.mu.Unlock()
-		return fmt.Errorf("session %s is running", s.info.ID)
+		return fmt.Errorf("session %s is closed", s.info.ID)
 	}
-	banner := "\r\n\x1b[0;2m[Restarted]\x1b[0m\r\n"
-	s.term.Feed([]byte(banner))
-	s.frame()
-	s.setStatus(proto.Idle)
-	s.info.ExitCode = 0
+	id := s.info.ID
+	proc := s.proc
+	command := s.resolvedCommandLocked(projectCmd)
+
+	if proc == nil {
+		s.mu.Unlock()
+		banner := "[Restarted]"
+		if len(command) > 0 {
+			banner = "[Restarted: " + formatCommand(command) + "]"
+		}
+		return s.respawnLocked(command, false, banner)
+	}
+
+	// Live reconnect from a local fallback prompt.
+	if len(command) == 0 {
+		s.mu.Unlock()
+		return fmt.Errorf("session %s has no command to reconnect", id)
+	}
+	if s.info.Status != proto.Idle {
+		s.mu.Unlock()
+		return fmt.Errorf("session %s is not running", id)
+	}
+	if s.info.Process != "" || s.info.Runtime != "" || s.fgActive {
+		name := s.info.Process
+		if name == "" {
+			name = "foreground process"
+		}
+		s.mu.Unlock()
+		return fmt.Errorf("session %s is running %s", id, name)
+	}
+	if pg := proc.Foreground(); pg != 0 && pg != s.shellPID {
+		name := procName(pg)
+		if name == "" {
+			name = fmt.Sprintf("foreground process %d", pg)
+		}
+		s.mu.Unlock()
+		return fmt.Errorf("session %s is running %s", id, name)
+	}
+	now := time.Now()
+	if s.marksExit {
+		if s.awaiting {
+			s.mu.Unlock()
+			return fmt.Errorf("session %s is still running its startup command", id)
+		}
+		if s.info.CommandExit == nil {
+			s.mu.Unlock()
+			return fmt.Errorf("session %s has no exited startup command to reconnect", id)
+		}
+	} else {
+		if s.isWSL {
+			s.mu.Unlock()
+			return fmt.Errorf("session %s: WSL does not report when its command exits; open a new tab to reconnect", id)
+		}
+		if !s.startedAt.IsZero() && now.Sub(s.startedAt) < noExitMarkGrace {
+			s.mu.Unlock()
+			return fmt.Errorf("session %s is still starting its command", id)
+		}
+		if !s.ranCommand {
+			s.mu.Unlock()
+			return fmt.Errorf("session %s has no exited startup command to reconnect", id)
+		}
+	}
 	s.mu.Unlock()
-	if err := s.start(nil, nil); err != nil {
-		return err
+
+	return s.respawnLocked(command, false, "[Reconnecting: "+formatCommand(command)+"]")
+}
+
+// closeProc hangs up proc and kills it if it does not exit within 2 seconds.
+func closeProc(proc *ptyProc) {
+	if proc == nil {
+		return
 	}
-	s.d.changed()
-	return nil
+	proc.Close()
+	go func() {
+		select {
+		case <-proc.exited:
+		case <-time.After(2 * time.Second):
+			proc.Kill()
+		}
+	}()
 }
 
 // close hangs up the shell and frees the session.
@@ -548,16 +815,7 @@ func (s *pane) close() {
 		c.send(proto.FrameClosed, nil)
 		c.finish()
 	}
-	if proc != nil {
-		proc.Close()
-		go func() {
-			select {
-			case <-proc.exited:
-			case <-time.After(2 * time.Second):
-				proc.Kill()
-			}
-		}()
-	}
+	closeProc(proc)
 	if s.term != nil {
 		s.term.Close()
 	}

@@ -64,8 +64,16 @@ func (a *App) paletteItems() []paletteItem {
 			continue
 		}
 		id := act.ID
-		cmds = append(cmds, paletteItem{title: strings.TrimSuffix(actionTitle(act.ID), "…"), keys: actions.Glyphs(actions.Keys(act, a.set.Shortcuts)),
-			words: act.Title + " " + actionWords[id], run: func() { a.run(id) }})
+		title := strings.TrimSuffix(actionTitle(id), "…")
+		words := act.Title + " " + actionWords[id]
+		if id == "pane.restart" {
+			words += " " + en.ActionReconnectPane()
+			if p := a.focusedPane(); p != nil && p.Status != proto.Exited && canReconnect(p) {
+				title = strings.TrimSuffix(locales.ActionReconnectPane(), "…")
+			}
+		}
+		cmds = append(cmds, paletteItem{title: title, keys: actions.Glyphs(actions.Keys(act, a.set.Shortcuts)),
+			words: words, run: func() { a.run(id) }})
 	}
 	for _, page := range settingsPages {
 		id := page.id

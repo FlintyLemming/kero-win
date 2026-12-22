@@ -159,6 +159,10 @@ type App struct {
 	peek         peek      // the image a path Command hovers shows
 	side         sideState // the side panel, beside a session's panes
 	quick        quickTerm // the terminal the global shortcut drops down
+
+	// reconnectDismissed are the panes whose reconnectBar the user
+	// dismissed, with the pid of the shell it was for: another shows it.
+	reconnectDismissed map[string]int
 }
 
 // confirmation is a question the app asks before something it cannot undo.
@@ -1282,7 +1286,15 @@ func (a *App) closeAllSessions(g group) {
 	}
 }
 
+// restartSession asks the session engine to restart this pane. An exited
+// pane starts again (re-running its command when it has one); a live shell
+// resting at a local fallback prompt reconnects in place when that is safe.
+// The engine's refusal, such as a foreground program still running, is shown
+// as a toast by call.
 func (a *App) restartSession(id string) {
+	if id == "" {
+		return
+	}
 	a.call("restart", proto.IDParams{ID: id}, nil)
 }
 

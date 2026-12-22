@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/plugins/terminal"
@@ -471,7 +472,7 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 		if top {
 			gap.DragWindow()
 		}
-		a.paneChips(c, pal, p)
+		a.paneChips(c, pal, s, p)
 		// The button that shows the right sidebar sits by the pane's own,
 		// as one row of buttons.
 		ui.Row(c.Key("buttons")).AlignItems(ui.Center).Children(func() {
@@ -523,8 +524,9 @@ func (a *App) paneControls(c *ui.Context, pal *palette, s *proto.Session, p *pro
 }
 
 // paneChips says what the pane is doing: the program in its foreground,
-// or that its shell exited, with a button to start it again.
-func (a *App) paneChips(c *ui.Context, pal *palette, p *proto.Pane) {
+// that its shell exited, or that its startup command ended back at a local
+// prompt, where reconnectBar has the button that runs it again.
+func (a *App) paneChips(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pane) {
 	if p.Status == proto.Exited {
 		chip(c, pal, pal.danger.Alpha(0.1), pal.danger, func() {
 			ui.Text(c, locales.PaneExited(itoa(p.ExitCode))).FontSize(12).FontWeight(500).SingleLine()
@@ -538,7 +540,224 @@ func (a *App) paneChips(c *ui.Context, pal *palette, p *proto.Pane) {
 		chip(c, pal, pal.chip, pal.textMuted, func() {
 			ui.Text(c, p.Process).FontSize(12).SingleLine()
 		}).Tooltip(locales.PaneForegroundTip())
+		return
 	}
+	if canReconnect(p) {
+		status := a.reconnectStatus(s, p)
+		chip(c, pal, pal.attention.Alpha(0.12), pal.attention, func() {
+			ui.Text(c, status).FontSize(12).FontWeight(500).SingleLine()
+		}).Tooltip(a.reconnectTip(s, p))
+	}
+}
+
+// canReconnect reports whether p is a live shell at a local fallback prompt
+// with no foreground program, after its startup or workspace default command
+// exited, so the daemon can reconnect it in place.
+func canReconnect(p *proto.Pane) bool {
+	return p != nil && p.Status == proto.Idle && p.Process == "" && p.CanReconnect
+}
+
+// restartable reports whether p can be restarted or reconnected: its shell
+// exited, or it sits at a safe local fallback prompt.
+func restartable(p *proto.Pane) bool {
+	return p != nil && (p.Status == proto.Exited || canReconnect(p))
+}
+
+// restartTarget returns the pane ID a session-level Restart/Reconnect item
+// acts on and whether its shell exited (else it reconnects at a fallback
+// prompt): its lead pane when restartable, else its focused pane, else the
+// first exited or reconnectable pane.
+func restartTarget(s *proto.Session) (id string, exited bool) {
+	if s == nil {
+		return "", false
+	}
+	pick := func(p *proto.Pane) (string, bool) {
+		id := p.ID
+		if id == "" {
+			if f := s.FocusPane(); f != nil {
+				id = f.ID
+			}
+		}
+		if id == "" {
+			id = s.Focus
+		}
+		if id == "" {
+			id = s.ID
+		}
+		return id, p.Status == proto.Exited
+	}
+	if p := s.PaneByID(s.Lead); restartable(p) {
+		return pick(p)
+	}
+	if p := s.FocusPane(); restartable(p) {
+		return pick(p)
+	}
+	for i := range s.Panes {
+		if s.Panes[i].Status == proto.Exited {
+			return pick(&s.Panes[i])
+		}
+	}
+	for i := range s.Panes {
+		if canReconnect(&s.Panes[i]) {
+			return pick(&s.Panes[i])
+		}
+	}
+	if restartable(&s.Pane) {
+		return pick(&s.Pane)
+	}
+	return "", false
+}
+
+// focusedPane returns the pane the user is in in the selected session.
+func (a *App) focusedPane() *proto.Pane {
+	s := a.session(a.selected)
+	if s == nil {
+		return nil
+	}
+	return s.PaneByID(a.focusOf(s))
+}
+
+// reconnectCommand returns the command a reconnectable pane would run next:
+// its workspace's current default command when it follows it, else its own
+// recorded startup command.
+func (a *App) reconnectCommand(s *proto.Session, p *proto.Pane) string {
+	var projectCmd string
+	if s != nil {
+		if proj := a.project(s.Project); proj != nil {
+			projectCmd = proj.Command
+		}
+	}
+	if p.FollowsProjectCommand {
+		return projectCmd
+	}
+	if len(p.Command) > 0 {
+		return strings.Join(p.Command, " ")
+	}
+	return ""
+}
+
+// reconnectStatus says what ended in a reconnectable pane: an ssh
+// connection, or any other command.
+func (a *App) reconnectStatus(s *proto.Session, p *proto.Pane) string {
+	// The command that ran, not the workspace's, which may have changed.
+	cmd := strings.Join(p.Command, " ")
+	if cmd == "" {
+		cmd = a.reconnectCommand(s, p)
+	}
+	// Its program, which PowerShell's call operator and quotes may precede.
+	cmd = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(cmd), "&"))
+	end := " "
+	if cmd != "" && (cmd[0] == '"' || cmd[0] == '\'') {
+		cmd, end = cmd[1:], cmd[:1]
+	}
+	prog, _, _ := strings.Cut(cmd, end)
+	prog = strings.ToLower(prog[strings.LastIndexAny(prog, `/\`)+1:])
+	if prog == "ssh" || prog == "ssh.exe" {
+		return locales.PaneDisconnected()
+	}
+	return locales.PaneCommandExited()
+}
+
+// maxRunAgain is how much of a command, in characters, reconnectBar's
+// button shows.
+const maxRunAgain = 40
+
+// reconnectBar offers to run a reconnectable pane's command again, over the
+// bottom of its terminal, near the prompt, until the user dismisses it. It
+// keeps clear of the last rows, where the prompt is once the screen filled.
+func (a *App) reconnectBar(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pane) {
+	if pid, ok := a.reconnectDismissed[p.ID]; !canReconnect(p) || ok && pid == p.PID {
+		return
+	}
+	label := locales.CommonReconnect()
+	if cmd := strings.Join(strings.Fields(a.reconnectCommand(s, p)), " "); cmd != "" {
+		if r := []rune(cmd); len(r) > maxRunAgain {
+			cmd = string(r[:maxRunAgain-1]) + "…"
+		}
+		label = locales.PaneRunAgain(cmd)
+	}
+	status, keys := a.reconnectStatus(s, p), a.keys("pane.restart")
+	// A narrow pane has room for less: the button alone, then a short one.
+	b := a.paneRef(p.ID).Bounds(c)
+	if b.W <= 0 {
+		c.Invalidate() // not laid out yet
+		return
+	}
+	// A short one has it at its very bottom, or not at all, rather than
+	// over the find bar or the header.
+	bottom := float32(48)
+	if b.H < 140 {
+		bottom = 8
+	}
+	if b.H < 100 {
+		return
+	}
+	room := b.W - 24 - 14 - 6 - 10 - 28 - 28 // the margins, the paddings, the gap and Dismiss
+	if textRoom(label)+textRoom(keys)+8+textRoom(status)+10 > room {
+		status, keys = "", ""
+		if textRoom(label) > room {
+			label = locales.CommonReconnect()
+		}
+	}
+	id, pid := p.ID, p.PID
+	dismiss := func() {
+		if a.reconnectDismissed == nil {
+			a.reconnectDismissed = map[string]int{}
+		}
+		a.reconnectDismissed[id] = pid
+		a.paneRef(id).Focus()
+	}
+	// The row spans the terminal to center the bar, and leaves the pointer
+	// beside it to the terminal.
+	ui.Row(c.Key("reconnect")).Absolute().Left(12).Right(12).Bottom(bottom).Height(0).AlignItems(ui.End).Justify(ui.Center).Children(func() {
+		pad := float32(14)
+		if status == "" {
+			pad = 6 // the button leads: as far from the edge as Dismiss
+		}
+		bar := ui.Row(c.Key("bar")).Height(42).Padding(0, 6, 0, pad).Gap(10).AlignItems(ui.Center).
+			Radius(12).Background(pal.popover).KeepFocus()
+		floating(bar, pal).Children(func() {
+			if status != "" {
+				ui.Text(c, status).FontSize(13).TextColor(pal.textMuted).SingleLine()
+			}
+			if button(c, "restart-"+id, label, keys, true, pal) {
+				// Gone at once, so that a double click runs it once; back
+				// if it fails.
+				dismiss()
+				a.call("restart", proto.IDParams{ID: id}, func(err error) {
+					if err != nil {
+						delete(a.reconnectDismissed, id)
+						a.toast(err.Error())
+					}
+				})
+			}
+			iconButton(c, "dismiss", closeIcon, locales.PaneReconnectDismiss(), pal, dismiss)
+		})
+	})
+}
+
+// textRoom is about how wide a control's text is, on the wide side.
+func textRoom(s string) float32 {
+	var w float32
+	for _, r := range s {
+		if r >= 0x2e80 { // a CJK character
+			w += 13.5
+		} else {
+			w += 8
+		}
+	}
+	return w
+}
+
+// reconnectTip says what ended in a reconnectable pane, what Reconnect runs,
+// and its shortcut.
+func (a *App) reconnectTip(s *proto.Session, p *proto.Pane) string {
+	status := a.reconnectStatus(s, p)
+	run := locales.PaneReconnectDefaultTip()
+	if cmd := a.reconnectCommand(s, p); cmd != "" {
+		run = locales.PaneReconnectTip(cmd)
+	}
+	return a.tip(status+"\n"+run, "pane.restart")
 }
 
 func (a *App) paneTerminal(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pane) {
@@ -579,6 +798,7 @@ func (a *App) paneTerminal(c *ui.Context, pal *palette, s *proto.Session, p *pro
 			if a.find.pane == p.ID {
 				a.findBar(c, pal, p, e.term)
 			}
+			a.reconnectBar(c, pal, s, p)
 		case e != nil && e.err != "":
 			a.message(c, pal, locales.PaneCantShow(), e.err, locales.CommonTryAgain(), func() {
 				a.dropTerm(p.ID)

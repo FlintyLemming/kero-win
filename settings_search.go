@@ -108,7 +108,7 @@ var actionWords = map[string]string{
 	"session.next":        "switch tab forward",
 	"session.previous":    "switch tab back backward",
 	"session.rename":      "name title label",
-	"pane.restart":        "rerun relaunch reload reset shell",
+	"pane.restart":        "rerun relaunch reload reset shell reconnect reattach resume 重连 再接続",
 	"pane.close":          "pane remove kill exit",
 	"session.close":       "remove kill exit end tab",
 	"edit.copy":           "copy clipboard selection",

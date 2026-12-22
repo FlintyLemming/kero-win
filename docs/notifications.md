@@ -17,4 +17,4 @@ Turn on **Play a sound** in Settings › Notifications, or set `notify-sound = t
 
 ## When a program exits
 
-A pane whose shell exited keeps its output, and its header says so, with the exit code. Its session's row in the sidebar, or its tab, shows a faint ring with a cross. **Restart Pane** (<kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>R</kbd>) starts its shell again in the same directory.
+A pane whose shell exited keeps its output, and its header says so, with the exit code. Its session's row in the sidebar, or its tab, shows a faint ring with a cross. **Restart Pane** (<kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>R</kbd>) starts its shell again in the same directory, or re-runs the project's current default command when the pane follows it. When a default command exits back to a local shell prompt with no foreground program running (except WSL, which can't detect command exit while the shell stays alive), the pane header says so, a button over the bottom of the terminal runs it again, and **Restart Pane** also reconnects and re-runs it in place.

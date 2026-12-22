@@ -12,6 +12,7 @@
   "actionPreviousSession": "Previous Session",
   "actionRenameSession": "Rename Session",
   "actionRestartPane": "Restart Pane",
+  "actionReconnectPane": "Reconnect Pane",
   "actionClose": "Close",
   "actionCloseSession": "Close Session",
   "actionSplitRight": "Split Right",
@@ -44,6 +45,7 @@
   "commonCancel": "Cancel",
   "commonClose": "Close",
   "commonRestart": "Restart",
+  "commonReconnect": "Reconnect",
   "commonTryAgain": "Try Again",
   "commonOpen": "Open",
   "commonChoose": "Choose",
@@ -171,6 +173,26 @@
       }
     }
   },
+  "paneCommandExited": "Command exited",
+  "paneDisconnected": "Disconnected",
+  "paneRunAgain": "Run {command} again",
+  "@paneRunAgain": {
+    "placeholders": {
+      "command": {
+        "type": "String"
+      }
+    }
+  },
+  "paneReconnectDismiss": "Dismiss",
+  "paneReconnectTip": "Reconnect and run {command}",
+  "@paneReconnectTip": {
+    "placeholders": {
+      "command": {
+        "type": "String"
+      }
+    }
+  },
+  "paneReconnectDefaultTip": "Reconnect and run the workspace default command",
   "paneForegroundTip": "Running in the foreground",
   "paneCantShow": "Can’t show this pane",
   "paneAttaching": "Attaching",

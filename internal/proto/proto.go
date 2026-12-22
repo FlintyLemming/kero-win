@@ -143,6 +143,15 @@ type Pane struct {
 	// CommandExit is the exit status of the command the pane started
 	// with, once it ended and the pane went on with its shell.
 	CommandExit *int `json:"commandExit,omitempty"`
+	// FollowsProjectCommand reports whether the pane was created with its
+	// workspace's defaults and follows the workspace's current default
+	// command.
+	FollowsProjectCommand bool `json:"followsProjectCommand,omitempty"`
+	// CanReconnect reports whether the pane is at a local shell prompt with
+	// no foreground program, after its startup/project command exited, so
+	// the daemon can safely reconnect it in-place by re-running the
+	// resolved command.
+	CanReconnect bool `json:"canReconnect,omitempty"`
 	// Restored: Kero opened again, and this pane's shell was started
 	// again in its directory, under its old scrollback.
 	Restored bool `json:"restored,omitempty"`

@@ -195,9 +195,10 @@ func (d *Daemon) restorePane(sid string, sp savedPane, when, projectCmd string) 
 	info := proto.Pane{
 		ID: sp.ID, Dir: sp.Dir, Shell: resolveShell(sp.Shell).name, Command: sp.Command, Status: proto.Idle,
 		Created: sp.Created, Cols: sp.Cols, Rows: sp.Rows, Restored: true,
+		FollowsProjectCommand: takes,
 	}
-	if command != nil {
-		info.Command = command
+	if takes {
+		info.Command = slices.Clone(command)
 	}
 	p, err := newPane(d, sid, info)
 	if err != nil {
@@ -205,7 +206,9 @@ func (d *Daemon) restorePane(sid string, sp savedPane, when, projectCmd string) 
 		return nil
 	}
 	p.shell = sp.Shell
+	p.mu.Lock()
 	p.projectCmd = takes
+	p.mu.Unlock()
 	// What the session showed, down to where its cursor was, with the
 	// new shell under it: what a program drew below the cursor, as a
 	// status bar, goes, rather than show under the new shell's

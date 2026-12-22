@@ -57,10 +57,14 @@ func (d *Daemon) sessionInfo(s *session) proto.Session {
 	slices.SortStableFunc(panes, func(a, b *pane) int {
 		return slices.Index(order, a.info.ID) - slices.Index(order, b.info.ID)
 	})
+	projectCmd := d.projectCommandByIDLocked(s.project)
+	now := time.Now()
 	for _, p := range panes {
 		p.mu.Lock()
 		pi := p.info
 		pi.Command = slices.Clone(pi.Command)
+		pi.FollowsProjectCommand = p.projectCmd
+		pi.CanReconnect = p.canReconnectLocked(projectCmd, now)
 		p.mu.Unlock()
 		info.Panes = append(info.Panes, pi)
 	}
@@ -112,6 +116,45 @@ func (d *Daemon) sessionOfLocked(p *pane) *session {
 		}
 	}
 	return nil
+}
+
+// projectCommandByIDLocked returns the current default command of the
+// workspace with projectID; d.mu is held.
+func (d *Daemon) projectCommandByIDLocked(projectID string) string {
+	if d == nil || projectID == "" {
+		return ""
+	}
+	for _, pr := range d.projects {
+		if pr.ID == projectID {
+			return pr.Command
+		}
+	}
+	return ""
+}
+
+// projectCommandLocked returns the current default command of the workspace
+// that session sid belongs to; d.mu is held.
+func (d *Daemon) projectCommandLocked(sid string) string {
+	if d == nil || sid == "" {
+		return ""
+	}
+	for _, s := range d.sessions {
+		if s.id == sid {
+			return d.projectCommandByIDLocked(s.project)
+		}
+	}
+	return ""
+}
+
+// projectCommand returns the current default command of the workspace that
+// session sid belongs to.
+func (d *Daemon) projectCommand(sid string) string {
+	if d == nil {
+		return ""
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.projectCommandLocked(sid)
 }
 
 // findPane finds a pane by its id, or a session's focused pane.
@@ -177,17 +220,21 @@ func (d *Daemon) cleanDir(dir string) (string, error) {
 }
 
 // startPane makes a pane and starts its shell.
-func (d *Daemon) startPane(sid string, p proto.CreateParams, dir string) (*pane, error) {
+func (d *Daemon) startPane(sid string, p proto.CreateParams, dir string, projectCmd bool) (*pane, error) {
 	now := time.Now().UnixMilli()
 	info := proto.Pane{
 		ID: newID(), Dir: dir, Command: p.Command, Status: proto.Idle, Created: now,
 		Cols: p.Cols, Rows: p.Rows, Shell: resolveShell(p.Shell).name,
+		FollowsProjectCommand: projectCmd,
 	}
 	pn, err := newPane(d, sid, info)
 	if err != nil {
 		return nil, err
 	}
 	pn.shell = p.Shell
+	pn.mu.Lock()
+	pn.projectCmd = projectCmd
+	pn.mu.Unlock()
 	if err := pn.start(p.Command, p.Env); err != nil {
 		pn.term.Close()
 		return nil, err
@@ -239,11 +286,10 @@ func (d *Daemon) create(p proto.CreateParams) (proto.Session, error) {
 		dir = wt.Path
 	}
 	s := &session{id: newID(), project: project, name: strings.TrimSpace(p.Name), created: time.Now().UnixMilli(), worktree: wt}
-	pn, err := d.startPane(s.id, p, dir)
+	pn, err := d.startPane(s.id, p, dir, takesCmd)
 	if err != nil {
 		return proto.Session{}, err
 	}
-	pn.projectCmd = takesCmd
 	s.panes, s.focus = []*pane{pn}, pn.info.ID
 	d.mu.Lock()
 	i := len(d.sessions)
@@ -301,7 +347,7 @@ func (d *Daemon) split(p proto.CreateParams) (proto.Session, error) {
 			return proto.Session{}, err
 		}
 	}
-	pn, err := d.startPane(sid, p, dir)
+	pn, err := d.startPane(sid, p, dir, false)
 	if err != nil {
 		return proto.Session{}, err
 	}

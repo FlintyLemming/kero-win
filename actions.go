@@ -44,7 +44,9 @@ func (a *App) run(id string) {
 		a.startRename(a.selected)
 	case "pane.restart":
 		if s != nil {
-			a.restartSession(a.focusOf(s))
+			if id := a.focusOf(s); id != "" {
+				a.restartSession(id)
+			}
 		}
 	case "pane.close":
 		a.closeFocused()

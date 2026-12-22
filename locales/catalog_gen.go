@@ -156,6 +156,16 @@ func (msgs Messages) ActionRestartPane() string {
 	return Catalog.Format(msgs.locale, "actionRestartPane", nil)
 }
 
+// ActionReconnectPane says "Reconnect Pane"
+// in the language the app shows.
+func ActionReconnectPane() string { return In(i18n.Locale()).ActionReconnectPane() }
+
+// ActionReconnectPane says "Reconnect Pane"
+// in the language of msgs.
+func (msgs Messages) ActionReconnectPane() string {
+	return Catalog.Format(msgs.locale, "actionReconnectPane", nil)
+}
+
 // ActionClose says "Close"
 // in the language the app shows.
 func ActionClose() string { return In(i18n.Locale()).ActionClose() }
@@ -474,6 +484,16 @@ func CommonRestart() string { return In(i18n.Locale()).CommonRestart() }
 // in the language of msgs.
 func (msgs Messages) CommonRestart() string {
 	return Catalog.Format(msgs.locale, "commonRestart", nil)
+}
+
+// CommonReconnect says "Reconnect"
+// in the language the app shows.
+func CommonReconnect() string { return In(i18n.Locale()).CommonReconnect() }
+
+// CommonReconnect says "Reconnect"
+// in the language of msgs.
+func (msgs Messages) CommonReconnect() string {
+	return Catalog.Format(msgs.locale, "commonReconnect", nil)
 }
 
 // CommonTryAgain says "Try Again"
@@ -1340,6 +1360,66 @@ func PaneExited(code string) string { return In(i18n.Locale()).PaneExited(code) 
 // in the language of msgs.
 func (msgs Messages) PaneExited(code string) string {
 	return Catalog.Format(msgs.locale, "paneExited", map[string]any{"code": code})
+}
+
+// PaneCommandExited says "Command exited"
+// in the language the app shows.
+func PaneCommandExited() string { return In(i18n.Locale()).PaneCommandExited() }
+
+// PaneCommandExited says "Command exited"
+// in the language of msgs.
+func (msgs Messages) PaneCommandExited() string {
+	return Catalog.Format(msgs.locale, "paneCommandExited", nil)
+}
+
+// PaneDisconnected says "Disconnected"
+// in the language the app shows.
+func PaneDisconnected() string { return In(i18n.Locale()).PaneDisconnected() }
+
+// PaneDisconnected says "Disconnected"
+// in the language of msgs.
+func (msgs Messages) PaneDisconnected() string {
+	return Catalog.Format(msgs.locale, "paneDisconnected", nil)
+}
+
+// PaneRunAgain says "Run {command} again"
+// in the language the app shows.
+func PaneRunAgain(command string) string { return In(i18n.Locale()).PaneRunAgain(command) }
+
+// PaneRunAgain says "Run {command} again"
+// in the language of msgs.
+func (msgs Messages) PaneRunAgain(command string) string {
+	return Catalog.Format(msgs.locale, "paneRunAgain", map[string]any{"command": command})
+}
+
+// PaneReconnectDismiss says "Dismiss"
+// in the language the app shows.
+func PaneReconnectDismiss() string { return In(i18n.Locale()).PaneReconnectDismiss() }
+
+// PaneReconnectDismiss says "Dismiss"
+// in the language of msgs.
+func (msgs Messages) PaneReconnectDismiss() string {
+	return Catalog.Format(msgs.locale, "paneReconnectDismiss", nil)
+}
+
+// PaneReconnectTip says "Reconnect and run {command}"
+// in the language the app shows.
+func PaneReconnectTip(command string) string { return In(i18n.Locale()).PaneReconnectTip(command) }
+
+// PaneReconnectTip says "Reconnect and run {command}"
+// in the language of msgs.
+func (msgs Messages) PaneReconnectTip(command string) string {
+	return Catalog.Format(msgs.locale, "paneReconnectTip", map[string]any{"command": command})
+}
+
+// PaneReconnectDefaultTip says "Reconnect and run the workspace default command"
+// in the language the app shows.
+func PaneReconnectDefaultTip() string { return In(i18n.Locale()).PaneReconnectDefaultTip() }
+
+// PaneReconnectDefaultTip says "Reconnect and run the workspace default command"
+// in the language of msgs.
+func (msgs Messages) PaneReconnectDefaultTip() string {
+	return Catalog.Format(msgs.locale, "paneReconnectDefaultTip", nil)
 }
 
 // PaneForegroundTip says "Running in the foreground"

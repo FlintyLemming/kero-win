@@ -48,6 +48,7 @@
 | P015 | 已应用 | 2026-12-04 | `e0d3c0a` | UI 与会话创建 | 顶部标签栏新建按钮改为 Windows Terminal 式拆分按钮 `+ \| ⌄`：下拉菜单列出带图标与 `Ctrl+Shift+1..9` 的 Shell（默认 Shell 加粗）及设置 / 命令面板 / 关于；右键 `+` 改为同一菜单；新增 `Ctrl+Shift+1..9` 按序新建 Shell 标签页 |
 | P016 | 已应用 | 2026-12-04 | `4b84f22` | 上游同步 | 合并上游 `v2.1.36`（`09eb1d4..0ed22c5`），只取终端相关改动：MyGo 升级、`font-zoom`、Files 行菜单（上游“发送给智能体”改为“在窗格中插入路径”）、帧读写内存优化与 `KERO_HEAP_PROFILE`；不合入 CodeBuddy / PiG、Dock 角标模式与远程主机 glibc 检查；版本升至 `2.1.36-patch.2026120421` |
 | P017 | 已应用 | 2026-12-07 | `e10719a` | Windows 环境适配 | Windows 下新建标签页 / 分屏 / Quick Terminal / 重启或恢复窗格时通过 `CreateEnvironmentBlock` 实时读取最新系统与用户环境变量（无需彻底退出重启 Kero），修复大小写不敏感过滤与 `LANG` 判定，规范环境块排序，并优先按子进程最新 `PATH` 解析裸可执行文件名 |
+| P018 | 已应用 | 2026-12-22 | 待提交 | 交互与会话恢复 | 支持命令窗格在本地回退提示符原地重连/重跑工作区默认命令（保留回滚缓冲、不新开标签页），修复 `pane.restart` 重跑当前默认命令，并在终端底部提示条、右键菜单与命令面板提供重连入口（不含 PSReadLine 历史隔离） |
 
 ---
 
@@ -429,6 +430,37 @@
   - `internal/daemon/env_windows.go`、`env_other.go`、`env_test.go`、`env_windows_test.go` 为独立新增文件；
   - 合并 `internal/daemon/daemon.go` 时保留 `Daemon.baseEnv`、`resolveBaseEnvironment`、`stripEnvKey`、`Daemon.environment` 的 `baseEnvironment()` 入口与 `getenv` 判定，以及 `userShell()` 中的 `lookPathFresh`；若上游在 `environment` 中新增剥离键或注入变量，并入 `stripEnvKey` / `set` 即可；
   - 合并 `internal/daemon/pty_windows.go` 时保留 `spawn` 中的 `resolveExecutable(o.Path, o.Env)` 与 `environmentBlock` 的排序及校验逻辑；若上游改用自带的环境刷新实现，需核对其是否使用 `TOKEN_QUERY | TOKEN_DUPLICATE` 以防丢失 `USERNAME` / `USERDOMAIN`。
+
+### P018：命令窗格原地重连与重跑工作区默认命令
+
+- **日期**：2026-12-22
+- **目的**：Windows PowerShell 下带默认命令（如 `ssh xxx`）的工作区通过 `-NoExit` 启动，连接断开或命令结束后会停留在本地 PowerShell 提示符（`PS>`），窗格仍保持 `Idle`（`s.proc != nil`）。原有的 `pane.restart` 对存活 Shell 会直接拒绝，对已退出窗格又只启动纯 Shell、不重跑工作区默认命令，且 UI 完全未使用 `CommandExit`。本项支持在当前窗格内安全原地重连并重跑工作区当前默认命令（保留回滚缓冲与终端会话，不新开标签页），修复 `pane.restart` 在已退出窗格与安全回退提示符下的行为，并在界面中提供显式重连入口。本项不包含 PSReadLine 按窗格历史隔离（Plan B，另行处理）。
+- **改动清单**：
+  1. **协议（`internal/proto/proto.go`）**：
+     - `proto.Pane` 新增可选字段 `FollowsProjectCommand bool`（`json:"followsProjectCommand,omitempty"`）与 `CanReconnect bool`（`json:"canReconnect,omitempty"`），`proto.Version` 保持 3，不提升协议版本，保持既有状态文件与客户端兼容。
+  2. **会话引擎与原地重连（`internal/daemon/session.go`、`sessions.go`、`store.go`、`reconnect_test.go`）**：
+     - `session.go`：新增串行化的原地 `pane.respawn(command, banner)` / `respawnLocked(command, preserveCommand, banner)`：在 `s.mu` 下快照 `ID/Dir/Cols/Rows/cellW/cellH/shell/extraEnv` 后于锁外调用 `startPTY`（按 P017 实时构建环境）；启动后重新加锁检查 `s.closed`（已关闭则关闭新进程避免泄漏）；在 `s.mu` 下原子替换 `old := s.proc`，更新 `s.proc/shellPID/marksExit/isWSL/startedAt/PID/Dir/Shell/Command`，清空 `CommandExit/ExitCode/Process/ProcessDir/Runtime/fgPGID/fgActive/reconnectReady/osc`，按新命令重新设置 `awaiting = len(command) > 0 && marksExitSpec(spec)`，补齐启动期间发生的尺寸/像素变化，保留原 `s.term` 与已挂载 mirror，并在启动新 `pump` 前向 `s.term` 写入安全终端复位（`\x1b[?1047l` 及鼠标/焦点/括号粘贴/光标/颜色复位，不使用会破坏主屏文本的 `?1049l`）与暗色分隔横幅，置 `proto.Idle` 并调用 `frame()`；解锁后经共享 `closeProc` 关闭旧进程（2 秒强杀超时）、启动新 `pump` 并调用 `d.changed()`；
+     - `start()` 改用 `respawnLocked(..., preserveCommand=true, "")`，使自带命令的已恢复窗格在运行纯 Shell 时仍保留 `info.Command`（兼容 P011）；create / restore 调用方自行设置 `info.Command`；
+     - `pane.pump` 改为调用 `outputProc(proc, p)`，当 `proc != s.proc` 时丢弃旧进程残留输出（保留 `output` 供现有测试使用）；
+     - 修复 `pane.restart()`：不再在 `startPTY` 成功前篡改窗格状态或写入横幅；`s.proc == nil`（Shell 已退出）时通过 `resolvedCommandLocked` 解析命令并 `respawn`（横幅 `[Restarted]` / `[Restarted: <cmd>]`），不再只启动纯 Shell；`s.proc != nil`（存活本地回退提示符）时仅在 `canReconnectLocked` 安全条件满足时以 `[Reconnecting: <cmd>]` 原地重连，并在 `respawnMu` 下复核实时 `proc.Foreground()`，存在前台程序、无可解析命令、启动命令仍在运行、WSL 或 `cmd` 启动 1 秒宽限内均返回明确错误且不终止旧进程；
+     - `tick` 跟踪 `fgActive` 与 `reconnectReady`，在前台进程 / `Process` / `Runtime` / `CanReconnect` 变化时返回 `changed=true` 以触发 `d.changed()`；`exited` 清空前台与重连状态，并继续以 `s.proc != proc` 忽略旧进程退出；新增 `resolvedCommandLocked` / `canReconnectLocked` 辅助函数；
+     - `sessions.go`：`sessionInfo` 填充 `FollowsProjectCommand = p.projectCmd` 与 `CanReconnect = p.canReconnectLocked(projectCmd, now)`（不修改 `p.reconnectReady`，保持其仅由 `tick` / `respawnLocked` / `exited` 独占维护，避免非广播读取路径提前消费 `CanReconnect` 状态转换）；新增 `projectCommandByIDLocked` / `projectCommandLocked` / `projectCommand`；`startPane` 增加 `projectCmd bool` 参数，在 `start` 前设置 `pn.projectCmd`（分屏传入 `false`）；
+     - `store.go`：`restorePane` 保持 `p.projectCmd = takes`、设置 `FollowsProjectCommand: takes`，并对跟随默认命令的窗格将 `info.Command = slices.Clone(command)`（清空工作区默认命令时同步清掉过期窗格命令；自带命令窗格保留 `sp.Command`）；
+     - `osc.go` 与 `rpc.go` 无需改动：既有 `handleOSC` 已在 `133;D` 写入 `CommandExit` 并调用 `d.changed()`，既有 `restart` RPC（`proto.IDParams{ID: paneID}`）委派给 `pn.restart()`，现同时覆盖已退出窗格重启与安全本地回退提示符原地重连；
+     - 命令解析与 `CanReconnect` 契约：跟随工作区默认命令（`projectCmd`）的窗格取所属工作区当前 `Project.Command`（工作区命令清空时不回退到过期 `info.Command`）；否则取 `pane.info.Command`；均无时为 `nil`（已退出窗格重启纯 Shell，存活窗格拒绝重连并报错 `has no command to reconnect`）。`CanReconnect` 仅在 `Status == Idle` 时可能为真，要求 `proc != nil`、终端未关闭、可解析命令非空、缓存前台为空（`Process == "" && Runtime == "" && !fgActive`），且：使用退出标记的 Shell（pwsh / Windows PowerShell / POSIX / Git Bash）要求 `!awaiting && CommandExit != nil`；`cmd` 等无退出标记 Shell 要求启动时确实带有命令（`ranCommand`）、启动后经过 `noExitMarkGrace`（1 秒）且无前台子进程；WSL 恒为 `false`（存活 `restart()` 返回明确错误，已退出 WSL 窗格仍正常重启）；对 `CommandExit == nil && !awaiting` 的标记 Shell 存活重连返回清晰错误（`has no exited startup command to reconnect`）；
+     - 测试（新增 `internal/daemon/reconnect_test.go`）：覆盖 `CanReconnect` 状态转换、命令优先级、respawn 保留回滚缓冲/离开备用屏/已挂载 mirror、丢弃旧进程残留输出与旧进程退出、OSC 重新设防、已退出窗格重启与回退/失败保持原状态、标记 Shell 存活重连 RPC 与前台/未退出/`CommandExit == nil && !awaiting` 回归/启动失败拒绝、`cmd` 1 秒宽限（含先读取 `state` 不消费 `reconnectReady` 转换的回归）与 WSL/前台检查。
+  3. **UI 入口、动作与本地化（`panes.go`、`view.go`、`palette.go`、`actions.go`、`app.go`、`settings_search.go`、`locales/*.json`、`reconnect_test.go`）**：
+     - `panes.go`：`Status == Idle && Process == "" && canReconnect(p)` 时，`reconnectBar` 在终端底部居中浮出提示条（叠加显示，不改变终端行数；`Bottom(48)` 避开末行提示符）：“连接已断开”（`ssh`）/“命令已退出” + “重新运行 {command}”按钮（`restart-<paneID>`，调用 `a.restartSession(p.ID)`，命令超过 `maxRunAgain` 截断）+ 忽略按钮（`app.go` 的 `reconnectDismissed` 按窗格 ID 记录 Shell PID，换新 Shell 后重新显示；点击重新运行后同样立即隐藏以防双击重复发送，失败时恢复并 toast；窄 / 矮窗格下精简内容、贴底或不显示），点击后焦点回到终端；`paneChips` 仅显示 attention 色状态标签，不带按钮与退出码，悬停提示展示即将重跑的命令与 `pane.restart` 快捷键；既有已退出标签+重启按钮与前台程序标签保持不变；新增 `canReconnect`、`restartable`、`restartTarget`、`focusedPane`、`reconnectCommand`、`reconnectStatus`、`reconnectTip` 辅助函数；
+     - `view.go`：展开侧边栏 `paneRow` 右键菜单在 `restartable(p)` 时增加重启/重连项（带 `pane.restart` 快捷键）；`sessionMenu` 改用 `restartTarget(s)`（优先 lead 窗格，其次焦点窗格，再次首个已退出或可重连窗格）在存活回退提示符显示“重连”/已退出显示“重启”，并显式发送目标窗格 ID；
+     - `tabs.go` 与 `internal/actions/actions.go` 未改动：顶部标签页复用 `view.go` 的 `sessionMenu`，动作 ID 保持 `pane.restart` 与默认快捷键 `CmdOrCtrl+Shift+R`（Windows `Ctrl+Shift+R`）不变；
+     - `palette.go`、`settings_search.go`、`actions.go`、`app.go`：命令面板当前窗格可安全重连时把 `pane.restart` 标题切为“重连窗格”（`actionReconnectPane`）并加入重连关键词；`settings_search.go` 的 `actionWords["pane.restart"]` 补充 `reconnect reattach resume 重连 再接続`；`actions.go` 为 `pane.restart` 增加空焦点保护；`app.go` 的 `restartSession` 增加空 ID 保护与注释，且 `a.call(..., nil)` 将后端拒绝（前台运行/WSL/无命令等）以不透明 toast 呈现；
+     - `locales/{en,zh-Hans,ja}.json` + 重新生成的 `locales/catalog_gen.go`：新增 `actionReconnectPane`、`commonReconnect`、`paneCommandExited`、`paneDisconnected`、`paneRunAgain`、`paneReconnectDismiss`、`paneReconnectTip`、`paneReconnectDefaultTip`；
+     - 测试（新增根目录 `reconnect_test.go`）：覆盖底部提示条的状态文案、按钮发送 `restart` RPC、长命令截断、忽略与换 Shell 后重现、窄窗格布局、提示中的工作区命令（含清空默认命令时不回退旧 `p.Command`）/快捷键、前台程序隐藏重连入口、已退出窗格重启回归、`pane.restart` 动作、会话与顶部标签页右键菜单、命令面板入口与执行、设置搜索关键词、后端错误 toast。
+- **同步上游时的冲突处理原则**：
+  - `internal/proto/proto.go` 保留 `Pane.FollowsProjectCommand` 与 `Pane.CanReconnect` 可选字段且不提升 `proto.Version`；若上游新增 `Pane` 字段，按同样 `omitempty` 风格并存；
+  - 合并 `internal/daemon/session.go` 时保留串行化 `respawnLocked`、`outputProc` 的 `proc == s.proc` 防护、`restart` 失败不提前篡改状态的修复、`resolvedCommandLocked` / `canReconnectLocked` 及存活重连的前台/宽限期/WSL 检查；终端复位必须保持使用 `\x1b[?1047l` 而非 `?1049l`（libghostty 在主屏收到 `?1049l` 会破坏已保留的回滚文本）；若上游改动 `start` / `restart` / `pump` / `exited`，确保旧进程退出与残留输出仍被隔离，且 `s.osc`、`awaiting`、横幅与 reset 写入顺序正确；
+  - 合并 `internal/daemon/sessions.go` 与 `store.go` 时保留 `FollowsProjectCommand` / `CanReconnect` 计算、`startPane` 的 `projectCmd` 参数与 `restorePane` 的 `projectCmd` / 克隆命令语义；复用 `osc.go` 的 `133;D` 推送与 `rpc.go` 的 `restart` RPC 委派，不要恢复 P011 已删除的浏览器窗格判断；
+  - 合并 `panes.go`、`view.go`、`palette.go`、`actions.go`、`app.go`、`settings_search.go` 与 `locales/*.json` 时，保留终端底部 `reconnectBar` 与标题栏状态标签、`paneRow` / `sessionMenu` 重连项、命令面板标题切换与重连关键词、`pane.restart` 动作 ID 与空 ID 保护以及后端错误 toast；注意保持 P015 的 `Ctrl+Shift+1..9` 与 `newtab.go` 拆分按钮结构；合并本地化后重新运行 `go tool mygo generate` 与 `go tool mygo i18n check`。
 
 ---
 

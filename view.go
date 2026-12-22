@@ -639,6 +639,15 @@ func (a *App) paneRow(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pa
 				}
 			})
 		}
+		if restartable(p) {
+			label := locales.CommonRestart()
+			if p.Status != proto.Exited {
+				label = locales.CommonReconnect()
+			}
+			if a.menuShortcut(m.Item(label), "pane.restart").Chosen() {
+				a.restartSession(pid)
+			}
+		}
 		if m.Item(locales.PaneClose()).Chosen() {
 			a.defer_(func() { a.closePane(a.session(sid), pid, true) })
 		}
@@ -684,9 +693,13 @@ func (a *App) sessionMenu(m *ui.Menu, s *proto.Session) {
 	if a.menuShortcut(m.Item(locales.SessionRename()), "session.rename").Chosen() {
 		a.startRename(id)
 	}
-	if s.Status == proto.Exited {
-		if m.Item(locales.CommonRestart()).Chosen() {
-			a.restartSession(id)
+	if pid, exited := restartTarget(s); pid != "" {
+		label := locales.CommonRestart()
+		if !exited {
+			label = locales.CommonReconnect()
+		}
+		if a.menuShortcut(m.Item(label), "pane.restart").Chosen() {
+			a.restartSession(pid)
 		}
 	}
 	m.Submenu(locales.SessionMoveToProject(), func(m *ui.Menu) {
