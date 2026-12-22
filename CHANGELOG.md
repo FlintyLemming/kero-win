@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.36-patch.2026122210
+
+- When a workspace's default command ends, as an `ssh` connection that
+  drops, a button over the bottom of the terminal runs it again in the
+  same pane, with its scrollback. **Restart Pane** (Ctrl+Shift+R), the
+  tab's context menu and the command palette do the same. Panes in WSL
+  can't tell when their command ends, so they don't show the button.
+- **Restart Pane** on a pane whose shell exited runs the workspace's
+  current default command again, rather than only a shell.
+
 ## 2.1.36-patch.2026120714
 
 - On Windows, new tabs, splits, Quick Terminal, and restarted or restored
